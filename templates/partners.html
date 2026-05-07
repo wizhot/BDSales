@@ -1,0 +1,258 @@
+{% extends "base.html" %}
+{% block title %}往来单位 - 进销存管理{% endblock %}
+{% block content %}
+<h5 class="mb-3"><i class="bi bi-people me-2"></i>往来单位管理</h5>
+
+<ul class="nav nav-tabs mb-3" id="partnerTab" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="customer-tab" data-bs-toggle="tab" data-bs-target="#customerPane" type="button">
+            <i class="bi bi-person-badge me-1"></i>客户管理
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="unit-tab" data-bs-toggle="tab" data-bs-target="#unitPane" type="button">
+            <i class="bi bi-rulers me-1"></i>计量单位
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content" id="partnerTabContent">
+    <!-- 客户管理 -->
+    <div class="tab-pane fade show active" id="customerPane" role="tabpanel">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <form class="d-flex" method="get">
+                <input type="text" name="q" value="{{ keyword }}" class="form-control" placeholder="搜索客户名称/编码..." style="max-width:280px">
+                <button class="btn btn-primary ms-2"><i class="bi bi-search"></i></button>
+            </form>
+            <button class="btn btn-success" onclick="showAddCustomer()"><i class="bi bi-plus-lg"></i> 新增客户</button>
+        </div>
+        <div class="card">
+            <div class="card-body p-0">
+                {% if customers %}
+                <div class="table-responsive">
+                    <table class="table table-hover table-sm mb-0">
+                        <thead><tr><th>ID</th><th>客户名称</th><th>编码</th><th>联系人</th><th>电话</th><th>地址</th><th>备注</th><th style="width:100px">操作</th></tr></thead>
+                        <tbody>
+                            {% for r in customers %}
+                            <tr>
+                                <td>{{ r.btypeid }}</td>
+                                <td><strong>{{ r.bfullname or '' }}</strong></td>
+                                <td>{{ r.busercode or '' }}</td>
+                                <td>{{ r.Person or '' }}</td>
+                                <td>{{ r.Tel or '' }}</td>
+                                <td><small>{{ r.Address or '' }}</small></td>
+                                <td><small>{{ r.bcomment or '' }}</small></td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-primary btn-action" onclick='showEditCustomer({{ r|tojson }})'><i class="bi bi-pencil"></i></button>
+                                    <button class="btn btn-sm btn-outline-danger btn-action" onclick="delCustomer({{ r.btypeid }}, '{{ r.bfullname or '' }}')"><i class="bi bi-trash"></i></button>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="empty-state"><i class="bi bi-people d-block"></i><p>暂无客户数据</p></div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- 计量单位 -->
+    <div class="tab-pane fade" id="unitPane" role="tabpanel">
+        <div class="d-flex justify-content-end mb-3">
+            <button class="btn btn-success" onclick="showAddUnit()"><i class="bi bi-plus-lg"></i> 新增单位</button>
+        </div>
+        <div class="card">
+            <div class="card-body p-0">
+                {% if units %}
+                <table class="table table-hover table-sm mb-0">
+                    <thead><tr><th>ID</th><th>单位名称</th><th>拼音码</th><th style="width:120px">操作</th></tr></thead>
+                    <tbody>
+                        {% for r in units %}
+                        <tr>
+                            <td>{{ r.UnitID }}</td>
+                            <td>{{ r.UnitName }}</td>
+                            <td><small class="text-muted">{{ r.UnitNamepy or '' }}</small></td>
+                            <td>
+                                <button class="btn btn-sm btn-outline-primary btn-action" onclick='showEditUnit({{ r|tojson }})'><i class="bi bi-pencil"></i></button>
+                                <button class="btn btn-sm btn-outline-danger btn-action" onclick="delUnit({{ r.UnitID }}, '{{ r.UnitName }}')"><i class="bi bi-trash"></i></button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <div class="empty-state"><i class="bi bi-rulers d-block"></i><p>暂无单位数据</p></div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 客户模态框 -->
+<div class="modal fade" id="custModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title" id="custTitle">新增客户</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" id="custId">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">客户名称 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="custName">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">客户编码</label>
+                        <input type="text" class="form-control" id="custCode">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">联系人</label>
+                        <input type="text" class="form-control" id="custPerson">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">电话</label>
+                        <input type="text" class="form-control" id="custTel">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">邮箱</label>
+                        <input type="email" class="form-control" id="custEmail">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">传真</label>
+                        <input type="text" class="form-control" id="custFax">
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label">地址</label>
+                        <input type="text" class="form-control" id="custAddress">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">邮编</label>
+                        <input type="text" class="form-control" id="custPost">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">备注</label>
+                        <input type="text" class="form-control" id="custComment">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button class="btn btn-primary" onclick="saveCustomer()">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 单位模态框 -->
+<div class="modal fade" id="unitModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title" id="unitTitle">新增单位</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" id="unitId">
+                <div class="mb-3">
+                    <label class="form-label">单位名称 <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="unitName">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button class="btn btn-primary" onclick="saveUnit()">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+var custModal, unitModal;
+document.addEventListener('DOMContentLoaded', function() {
+    custModal = new bootstrap.Modal(document.getElementById('custModal'));
+    unitModal = new bootstrap.Modal(document.getElementById('unitModal'));
+});
+
+function showAddCustomer() {
+    document.getElementById('custTitle').textContent = '新增客户';
+    document.getElementById('custId').value = '';
+    document.getElementById('custName').value = '';
+    document.getElementById('custCode').value = '';
+    document.getElementById('custPerson').value = '';
+    document.getElementById('custTel').value = '';
+    document.getElementById('custEmail').value = '';
+    document.getElementById('custFax').value = '';
+    document.getElementById('custAddress').value = '';
+    document.getElementById('custPost').value = '';
+    document.getElementById('custComment').value = '';
+    custModal.show();
+}
+
+function showEditCustomer(r) {
+    document.getElementById('custTitle').textContent = '编辑客户';
+    document.getElementById('custId').value = r.btypeid;
+    document.getElementById('custName').value = r.bfullname || '';
+    document.getElementById('custCode').value = r.busercode || '';
+    document.getElementById('custPerson').value = r.Person || '';
+    document.getElementById('custTel').value = r.Tel || '';
+    document.getElementById('custEmail').value = r.EMail || '';
+    document.getElementById('custFax').value = r.Fax || '';
+    document.getElementById('custAddress').value = r.Address || '';
+    document.getElementById('custPost').value = r.PostCode || '';
+    document.getElementById('custComment').value = r.bcomment || '';
+    custModal.show();
+}
+
+function saveCustomer() {
+    var id = document.getElementById('custId').value;
+    var data = {
+        bfullname: document.getElementById('custName').value,
+        busercode: document.getElementById('custCode').value,
+        Person: document.getElementById('custPerson').value,
+        Tel: document.getElementById('custTel').value,
+        EMail: document.getElementById('custEmail').value,
+        Fax: document.getElementById('custFax').value,
+        Address: document.getElementById('custAddress').value,
+        PostCode: document.getElementById('custPost').value,
+        bcomment: document.getElementById('custComment').value
+    };
+    if (!data.bfullname.trim()) { alert('客户名称不能为空'); return; }
+    var url = id ? '/api/customers/' + id : '/api/customers';
+    fetch(url, { method: id ? 'PUT' : 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) })
+        .then(function(r) { return r.json() }).then(function(res) { if (res.success) location.reload(); else alert(res.msg); });
+}
+
+function delCustomer(id, name) {
+    if (!confirm('确定删除客户 "' + name + '"?')) return;
+    fetch('/api/customers/' + id, { method: 'DELETE' }).then(function(r) { return r.json() }).then(function(res) { if (res.success) location.reload(); else alert(res.msg); });
+}
+
+function showAddUnit() {
+    document.getElementById('unitTitle').textContent = '新增单位';
+    document.getElementById('unitId').value = '';
+    document.getElementById('unitName').value = '';
+    unitModal.show();
+}
+
+function showEditUnit(r) {
+    document.getElementById('unitTitle').textContent = '编辑单位';
+    document.getElementById('unitId').value = r.UnitID;
+    document.getElementById('unitName').value = r.UnitName || '';
+    unitModal.show();
+}
+
+function saveUnit() {
+    var id = document.getElementById('unitId').value;
+    var data = { UnitName: document.getElementById('unitName').value };
+    if (!data.UnitName.trim()) { alert('单位名称不能为空'); return; }
+    var url = id ? '/api/units/' + id : '/api/units';
+    fetch(url, { method: id ? 'PUT' : 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) })
+        .then(function(r) { return r.json() }).then(function(res) { if (res.success) location.reload(); else alert(res.msg); });
+}
+
+function delUnit(id, name) {
+    if (!confirm('确定删除单位 "' + name + '"?')) return;
+    fetch('/api/units/' + id, { method: 'DELETE' }).then(function(r) { return r.json() }).then(function(res) { if (res.success) location.reload(); else alert(res.msg); });
+}
+</script>
+{% endblock %}

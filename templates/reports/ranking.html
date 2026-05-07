@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block title %}销售排行 - 进销存管理{% endblock %}
+{% block content %}
+<h5 class="mb-3"><i class="bi bi-trophy me-2"></i>销售排行</h5>
+
+<!-- 切换 Tab -->
+<ul class="nav nav-tabs mb-3" role="tablist">
+    <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#tab-product">📦 商品排行</a></li>
+    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-customer">👥 客户排行</a></li>
+    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-monthly">📅 月度趋势</a></li>
+</ul>
+
+<div class="tab-content">
+    <!-- 商品排行 -->
+    <div class="tab-pane fade show active" id="tab-product">
+        <div class="search-bar">
+            <div class="row g-2 align-items-end">
+                <div class="col-auto">
+                    <label class="form-label small">客户</label>
+                    <select class="form-select" id="p_cust"><option value="">全部</option>
+                        {% for c in customers %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-auto">
+                    <label class="form-label small">开始日期</label>
+                    <input type="date" class="form-control" id="p_ds">
+                </div>
+                <div class="col-auto">
+                    <label class="form-label small">结束日期</label>
+                    <input type="date" class="form-control" id="p_de">
+                </div>
+                <div class="col-auto">
+                    <button class="btn btn-primary" onclick="queryProduct()"><i class="bi bi-search"></i> 查询</button>
+                    <button class="btn btn-outline-success ms-1" onclick="exportProduct()"><i class="bi bi-download"></i></button>
+                </div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-body p-0">
+                <table class="table table-hover table-sm mb-0">
+                    <thead><tr><th>#</th><th>商品名称</th><th>单位</th><th class="text-end">订单数</th><th class="text-end">总数量</th><th class="text-end">总金额</th><th>占比</th></tr></thead>
+                    <tbody id="p_tbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- 客户排行 -->
+    <div class="tab-pane fade" id="tab-customer">
+        <div class="search-bar">
+            <div class="row g-2 align-items-end">
+                <div class="col-auto">
+                    <label class="form-label small">开始日期</label>
+                    <input type="date" class="form-control" id="c_ds">
+                </div>
+                <div class="col-auto">
+                    <label class="form-label small">结束日期</label>
+                    <input type="date" class="form-control" id="c_de">
+                </div>
+                <div class="col-auto">
+                    <button class="btn btn-primary" onclick="queryCustomer()"><i class="bi bi-search"></i> 查询</button>
+                    <button class="btn btn-outline-success ms-1" onclick="exportCustomer()"><i class="bi bi-download"></i></button>
+                </div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-body p-0">
+                <table class="table table-hover table-sm mb-0">
+                    <thead><tr><th>#</th><th>客户名称</th><th class="text-end">订单数</th><th class="text-end">总数量</th><th class="text-end">总金额</th><th>占比</th></tr></thead>
+                    <tbody id="c_tbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- 月度趋势 -->
+    <div class="tab-pane fade" id="tab-monthly">
+        <div class="search-bar">
+            <div class="row g-2 align-items-end">
+                <div class="col-auto">
+                    <label class="form-label small">开始日期</label>
+                    <input type="date" class="form-control" id="m_ds">
+                </div>
+                <div class="col-auto">
+                    <label class="form-label small">结束日期</label>
+                    <input type="date" class="form-control" id="m_de">
+                </div>
+                <div class="col-auto">
+                    <button class="btn btn-primary" onclick="queryMonthly()"><i class="bi bi-search"></i> 查询</button>
+                    <button class="btn btn-outline-success ms-1" onclick="exportMonthly()"><i class="bi bi-download"></i></button>
+                </div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-body p-0">
+                <table class="table table-hover table-sm mb-0">
+                    <thead><tr><th>月份</th><th class="text-end">订单数</th><th class="text-end">总数量</th><th class="text-end">总金额</th></tr></thead>
+                    <tbody id="m_tbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let pData=[], cData=[], mData=[];
+const now=new Date();
+const ds=now.getFullYear()+'-'+(now.getMonth()+1).toString().padStart(2,'0')+'-01';
+const de=now.toISOString().slice(0,10);
+['p_ds','c_ds','m_ds'].forEach(i=>document.getElementById(i).value=ds);
+['p_de','c_de','m_de'].forEach(i=>document.getElementById(i).value=de);
+
+function queryProduct(){
+    fetch('/api/reports/ranking/product',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        customer:document.getElementById('p_cust').value,
+        date_start:document.getElementById('p_ds').value,
+        date_end:document.getElementById('p_de').value
+    })}).then(r=>r.json()).then(rows=>{
+        pData=rows;const tb=document.getElementById('p_tbody');tb.innerHTML='';
+        const maxAmt=rows[0]?rows[0]['总金额']:1;
+        rows.forEach((r,i)=>{const pct=maxAmt>0?(r['总金额']/maxAmt*100):0;
+            tb.innerHTML+=`<tr><td>${i+1}</td><td>${r['商品名称']}</td><td>${r['单位']}</td><td class="text-end">${r['订单数']}</td><td class="text-end">${FQ(r['总数量'])}</td><td class="text-end"><strong>${FA(r['总金额'])}</strong></td><td><div class="progress" style="height:18px"><div class="progress-bar bg-warning" style="width:${pct}%"></div></div><small>${pct.toFixed(1)}%</small></td></tr>`;
+        });
+        if(!rows.length) tb.innerHTML='<tr><td colspan="7" class="text-center text-muted py-4">无数据</td></tr>';
+    });
+}
+function queryCustomer(){
+    fetch('/api/reports/ranking/customer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        date_start:document.getElementById('c_ds').value,date_end:document.getElementById('c_de').value
+    })}).then(r=>r.json()).then(rows=>{
+        cData=rows;const tb=document.getElementById('c_tbody');tb.innerHTML='';
+        const maxAmt=rows[0]?rows[0]['总金额']:1;
+        rows.forEach((r,i)=>{const pct=maxAmt>0?(r['总金额']/maxAmt*100):0;
+            tb.innerHTML+=`<tr><td>${i+1}</td><td>${r['购买单位']}</td><td class="text-end">${r['订单数']}</td><td class="text-end">${FQ(r['总数量'])}</td><td class="text-end"><strong>${FA(r['总金额'])}</strong></td><td><div class="progress" style="height:18px"><div class="progress-bar bg-info" style="width:${pct}%"></div></div><small>${pct.toFixed(1)}%</small></td></tr>`;
+        });
+        if(!rows.length) tb.innerHTML='<tr><td colspan="6" class="text-center text-muted py-4">无数据</td></tr>';
+    });
+}
+function queryMonthly(){
+    fetch('/api/reports/ranking/monthly',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        date_start:document.getElementById('m_ds').value,date_end:document.getElementById('m_de').value
+    })}).then(r=>r.json()).then(rows=>{
+        mData=rows;const tb=document.getElementById('m_tbody');tb.innerHTML='';
+        const maxAmt=rows.reduce((a,b)=>Math.max(a,b['总金额']),1);
+        rows.forEach(r=>{const pct=maxAmt>0?(r['总金额']/maxAmt*100):0;
+            tb.innerHTML+=`<tr><td><strong>${r['月份']}</strong></td><td class="text-end">${r['订单数']}</td><td class="text-end">${FQ(r['总数量'])}</td><td class="text-end"><strong>${FA(r['总金额'])}</strong></td><td><div class="progress" style="height:18px"><div class="progress-bar bg-success" style="width:${pct}%"></div></div><small>${pct.toFixed(1)}%</small></td></tr>`;
+        });
+        if(!rows.length) tb.innerHTML='<tr><td colspan="5" class="text-center text-muted py-4">无数据</td></tr>';
+    });
+}
+function exp(data,name){if(!data.length)return alert('请先查询');fetch('/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data,filename:name})}).then(r=>r.blob()).then(b=>{const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=name+'.xlsx';a.click();});}
+function exportProduct(){exp(pData,'商品销售排行');}
+function exportCustomer(){exp(cData,'客户销售排行');}
+function exportMonthly(){exp(mData,'月度销售趋势');}
+function FQ(v){v=parseFloat(v)||0;return v===Math.floor(v)?v.toString():v.toFixed(1);}
+function FA(v){v=parseFloat(v)||0;return v===Math.floor(v)?v.toString():v.toFixed(2);}
+// 初始加载
+queryProduct();
+</script>
+{% endblock %}

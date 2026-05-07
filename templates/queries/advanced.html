@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% block title %}高级查询 - 桂味优品进销存{% endblock %}
+{% block content %}
+<h5 class="mb-3"><i class="bi bi-search me-2"></i>高级查询</h5>
+
+<div class="card mb-3">
+    <div class="card-body py-3">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-2">
+                <label class="form-label small">单据编号</label>
+                <input type="text" class="form-control" id="f_order" placeholder="模糊搜索">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small">开始日期</label>
+                <input type="date" class="form-control" id="f_ds">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small">结束日期</label>
+                <input type="date" class="form-control" id="f_de">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small">购买单位</label>
+                <input type="text" class="form-control" id="f_cust" placeholder="输入单位名称" list="custList">
+                <datalist id="custList"></datalist>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small">商品名称</label>
+                <select class="form-select" id="f_prod"><option value="">全部</option>
+                    {% for p in products %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-1">
+                <button class="btn btn-primary flex-grow-1" id="btnQuery"><i class="bi bi-search"></i> 查询</button>
+                <button class="btn btn-outline-success" id="btnExport"><i class="bi bi-download"></i></button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive" style="max-height:65vh;overflow-y:auto">
+            <table class="table table-hover table-sm mb-0">
+                <thead class="table-light position-sticky top-0">
+                    <tr>
+                        <th>单据编号</th><th>日期</th><th>购买单位</th>
+                        <th>商品名称</th><th>单位</th>
+                        <th class="text-end">数量</th><th class="text-end">单价</th><th class="text-end">金额</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody"></tbody>
+            </table>
+        </div>
+    </div>
+    <div class="card-footer d-flex gap-4 align-items-center" id="footer" style="display:none">
+        <small>记录数：<strong id="sCount">0</strong></small>
+        <small>总数量：<strong id="sQty">0</strong></small>
+        <small>总金额：<strong id="sAmt" class="text-primary">¥0.00</strong></small>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+var lastData = [];
+
+// Load customer datalist
+(function loadCust() {
+    var dl = document.getElementById('custList');
+    fetch('/api/customers?q=')
+        .then(function(r){ return r.json(); })
+        .then(function(data) {
+            dl.innerHTML = data.map(function(c){
+                return '<option value="'+escH(c.bfullname||'')+'">';
+            }).join('');
+        });
+})();
+
+function doQuery() {
+    var btn = document.getElementById('btnQuery');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+    var customer = document.getElementById('f_cust').value.trim();
+
+    fetch('/api/queries/advanced', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            order_no: document.getElementById('f_order').value.trim(),
+            date_start: document.getElementById('f_ds').value,
+            date_end: document.getElementById('f_de').value,
+            customer: customer,
+            product_name: document.getElementById('f_prod').value
+        })
+    }).then(function(r){ return r.json(); }).then(function(rows) {
+        lastData = rows;
+        renderResult(rows);
+    }).catch(function(e){
+        document.getElementById('tbody').innerHTML = '<tr><td colspan="8" class="text-danger text-center py-4">查询失败: '+e.message+'</td></tr>';
+    }).finally(function(){
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-search"></i>';
+    });
+}
+
+function renderResult(rows) {
+    var tb = document.getElementById('tbody');
+    if (!rows || !rows.length) {
+        tb.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-5"><i class="bi bi-inbox fs-2 d-block mb-2"></i>无匹配记录</td></tr>';
+        document.getElementById('footer').style.display = 'none';
+        return;
+    }
+    var qty = 0, amt = 0;
+    var html = '';
+    for (var i = 0; i < rows.length; i++) {
+        var r = rows[i];
+        qty += parseFloat(r['数量'] || 0);
+        amt += parseFloat(r['金额'] || 0);
+        html += '<tr>' +
+            '<td><small>' + escH(r['单据编号']) + '</small></td>' +
+            '<td><small>' + escH(r['单据日期']) + '</small></td>' +
+            '<td><small>' + escH(r['购买单位']) + '</small></td>' +
+            '<td><small>' + escH(r['商品名称']) + '</small></td>' +
+            '<td class="text-center"><small>' + escH(r['单位']) + '</small></td>' +
+            '<td class="text-end text-primary"><strong>' + parseFloat(r['数量']||0).toFixed(0) + '</strong></td>' +
+            '<td class="text-end">' + parseFloat(r['单价']||0).toFixed(2) + '</td>' +
+            '<td class="text-end text-primary fw-bold">' + parseFloat(r['金额']||0).toFixed(2) + '</td>' +
+            '</tr>';
+    }
+    tb.innerHTML = html;
+    document.getElementById('sCount').textContent = rows.length;
+    document.getElementById('sQty').textContent = qty.toFixed(0);
+    document.getElementById('sAmt').textContent = '\u00a5' + amt.toFixed(2);
+    document.getElementById('footer').style.display = 'flex';
+}
+
+document.getElementById('btnQuery').onclick = doQuery;
+document.getElementById('btnExport').onclick = function() {
+    if (!lastData.length) { alert('请先查询'); return; }
+    var cols = ['单据编号','单据日期','购买单位','商品名称','单位','数量','单价','金额'];
+    var csv = cols.join(',') + '\n';
+    for (var i = 0; i < lastData.length; i++) {
+        var r = lastData[i];
+        csv += [r['单据编号'],r['单据日期'],r['购买单位'],r['商品名称'],r['单位'],r['数量'],r['单价'],r['金额']].join(',') + '\n';
+    }
+    var blob = new Blob(['\ufeff' + csv], {type: 'text/csv;charset=utf-8'});
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = '高级查询_' + new Date().toISOString().slice(0,10) + '.csv';
+    a.click();
+};
+
+document.getElementById('f_order').onkeydown = function(e){ if(e.key==='Enter') doQuery(); };
+document.getElementById('f_cust').onkeydown = function(e){ if(e.key==='Enter') doQuery(); };
+
+var now = new Date();
+document.getElementById('f_ds').value = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-01';
+document.getElementById('f_de').value = now.toISOString().slice(0,10);
+document.getElementById('f_ds').onkeydown = function(e){ if(e.key==='Enter') doQuery(); };
+document.getElementById('f_de').onkeydown = function(e){ if(e.key==='Enter') doQuery(); };
+
+function escH(s) {
+    if (s == null || s === undefined) return '';
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// Auto query on load
+doQuery();
+</script>
+{% endblock %}

@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}公司信息 - 进销存管理{% endblock %}
+{% block content %}
+<h5 class="mb-3"><i class="bi bi-building-gear me-2"></i>公司信息设置</h5>
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-building me-1"></i>公司基本信息</div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">公司名称</label>
+                        <input type="text" class="form-control" id="company_name" value="{{ info.company_name or '' }}" placeholder="请输入公司全称">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">联系电话</label>
+                        <input type="text" class="form-control" id="tel" value="{{ info.tel or '' }}" placeholder="座机或手机">
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label">公司地址</label>
+                        <input type="text" class="form-control" id="address" value="{{ info.address or '' }}" placeholder="详细地址">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">传真</label>
+                        <input type="text" class="form-control" id="fax" value="{{ info.fax or '' }}" placeholder="传真号码">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">开户银行</label>
+                        <input type="text" class="form-control" id="bank_name" value="{{ info.bank_name or '' }}" placeholder="如：工商银行南宁支行">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">银行账号</label>
+                        <input type="text" class="form-control" id="bank_account" value="{{ info.bank_account or '' }}" placeholder="银行账号">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">税号</label>
+                        <input type="text" class="form-control" id="tax_no" value="{{ info.tax_no or '' }}" placeholder="纳税人识别号">
+                    </div>
+                </div>
+                <div class="mt-4">
+                    <button class="btn btn-primary" onclick="saveCompany()">
+                        <i class="bi bi-check-lg me-1"></i> 保存设置
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-info-circle me-1"></i>使用说明</div>
+            <div class="card-body">
+                <ul class="mb-0">
+                    <li>公司信息将显示在销售出库单顶部</li>
+                    <li>建议填写完整的公司名称、地址和电话</li>
+                    <li>银行账号用于打印销售单据</li>
+                    <li>税号用于开具发票</li>
+                </ul>
+            </div>
+        </div>
+        <div class="card mt-3">
+            <div class="card-header">当前设置预览</div>
+            <div class="card-body">
+                <h6>{{ info.company_name or '未设置' }}</h6>
+                <p class="mb-1 small">{{ info.address or '' }}</p>
+                <p class="mb-0 small">电话: {{ info.tel or '' }}</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function saveCompany() {
+    var data = {
+        company_name: document.getElementById('company_name').value.trim(),
+        tel: document.getElementById('tel').value.trim(),
+        address: document.getElementById('address').value.trim(),
+        contact: '',
+        bank_name: document.getElementById('bank_name').value.trim(),
+        bank_account: document.getElementById('bank_account').value.trim(),
+        tax_no: document.getElementById('tax_no').value.trim()
+    };
+
+    fetch('/api/company', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(data)
+    }).then(function(r) { return r.json(); })
+    .then(function(result) {
+        if (result.success) {
+            alert('\u4fdd\u5b58\u6210\u529f');
+            location.reload();
+        } else {
+            alert('\u4fdd\u5b58\u5931\u8d25: ' + (result.msg || ''));
+        }
+    }).catch(function(e) {
+        alert('\u8bf7\u6c42\u5f02\u5e38: ' + e.message);
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}仓库管理 - 进销存管理{% endblock %}
+{% block content %}
+<h5 class="mb-3"><i class="bi bi-house-gear me-2"></i>仓库管理</h5>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="text-muted small">共 <strong id="totalCount">0</strong> 个仓库</div>
+    <button class="btn btn-success btn-sm" onclick="showAdd()">
+        <i class="bi bi-plus-lg me-1"></i>新增仓库
+    </button>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <table class="table table-hover table-sm mb-0">
+            <thead>
+                <tr>
+                    <th style="width:60px">#</th>
+                    <th>仓库名称</th>
+                    <th style="width:120px">操作</th>
+                </tr>
+            </thead>
+            <tbody id="tbody">
+                <tr><td colspan="3" class="text-center text-muted py-4">加载中...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 模态框 -->
+<div class="modal fade" id="whModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="mTitle"><i class="bi bi-building me-1"></i>新增仓库</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="eId">
+                <div class="mb-3">
+                    <label class="form-label">仓库名称 <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="eName" placeholder="如：默认仓库、中心仓库">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button class="btn btn-primary" onclick="saveWh()"><i class="bi bi-check-lg me-1"></i>保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+var whModal;
+
+document.addEventListener('DOMContentLoaded', function() {
+    whModal = new bootstrap.Modal(document.getElementById('whModal'));
+    loadWarehouses();
+});
+
+function loadWarehouses() {
+    fetch('/api/warehouses')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var tb = document.getElementById('tbody');
+            document.getElementById('totalCount').textContent = data.length;
+            if (!data.length) {
+                tb.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-4">暂无仓库，点击"新增仓库"添加</td></tr>';
+                return;
+            }
+            var html = '';
+            for (var i = 0; i < data.length; i++) {
+                var w = data[i];
+                html += '<tr>' +
+                    '<td class="text-muted">' + (i + 1) + '</td>' +
+                    '<td><strong>' + escHtml(w.name || '') + '</strong></td>' +
+                    '<td>' +
+                    '<button class="btn btn-sm btn-outline-primary me-1" onclick="showEdit(' + w.id + ', \'' + escJs(w.name || '') + '\')"><i class="bi bi-pencil"></i></button>' +
+                    '<button class="btn btn-sm btn-outline-danger" onclick="delWh(' + w.id + ', \'' + escJs(w.name || '') + '\')"><i class="bi bi-trash"></i></button>' +
+                    '</td></tr>';
+            }
+            tb.innerHTML = html;
+        });
+}
+
+function escHtml(s) {
+    if (s === null || s === undefined) return '';
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function escJs(s) {
+    if (s === null || s === undefined) return '';
+    return String(s).replace(/'/g, "\\'").replace(/"/g, '\\"');
+}
+
+function showAdd() {
+    document.getElementById('eId').value = '';
+    document.getElementById('eName').value = '';
+    document.getElementById('mTitle').innerHTML = '<i class="bi bi-building me-1"></i>新增仓库';
+    whModal.show();
+}
+
+function showEdit(id, name) {
+    document.getElementById('eId').value = id;
+    document.getElementById('eName').value = name;
+    document.getElementById('mTitle').innerHTML = '<i class="bi bi-pencil me-1"></i>编辑仓库';
+    whModal.show();
+}
+
+function saveWh() {
+    var name = document.getElementById('eName').value.trim();
+    if (!name) { alert('请填写仓库名称'); return; }
+    var id = document.getElementById('eId').value;
+    var url = '/api/warehouses';
+    var method = 'POST';
+    var body = JSON.stringify({name: name});
+    if (id) {
+        url = '/api/warehouses/' + id;
+        method = 'PUT';
+    }
+    fetch(url, {
+        method: method,
+        headers: {'Content-Type': 'application/json'},
+        body: body
+    }).then(function(r) { return r.json(); })
+    .then(function(result) {
+        if (result.success) {
+            whModal.hide();
+            loadWarehouses();
+        } else {
+            alert(result.msg || '保存失败');
+        }
+    });
+}
+
+function delWh(id, name) {
+    if (!confirm('确定删除仓库"' + name + '"？')) return;
+    fetch('/api/warehouses/' + id, {method: 'DELETE'})
+        .then(function(r) { return r.json(); })
+        .then(function(result) {
+            if (result.success) loadWarehouses();
+            else alert(result.msg || '删除失败');
+        });
+}
+</script>
+{% endblock %}

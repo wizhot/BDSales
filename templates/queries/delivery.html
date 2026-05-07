@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}送货单查询 - 桂味优品进销存{% endblock %}
+{% block content %}
+<h5 class="mb-3"><i class="bi bi-truck me-2"></i>送货单查询 <small class="text-muted">(同日期多单金额汇总)</small></h5>
+
+<div class="search-bar">
+    <div class="row g-2 align-items-end">
+        <div class="col-auto">
+            <label class="form-label small">客户名称</label>
+            <div class="ms-container" id="msCust"></div>
+        </div>
+        <div class="col-auto">
+            <label class="form-label small">开始日期</label>
+            <input type="date" class="form-control" id="f_ds">
+        </div>
+        <div class="col-auto">
+            <label class="form-label small">结束日期</label>
+            <input type="date" class="form-control" id="f_de">
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-primary" id="btnQuery"><i class="bi bi-search"></i> 查询</button>
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-outline-success" id="btnExport"><i class="bi bi-download"></i> 导出</button>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <table class="table table-hover table-sm mb-0">
+            <thead><tr><th>#</th><th>送货日期</th><th>单据编号</th><th class="text-end">金额</th></tr></thead>
+            <tbody id="tbody"></tbody>
+        </table>
+    </div>
+    <div class="card-footer d-flex justify-content-between" id="footer" style="display:none">
+        <small class="text-muted">天数: <strong id="sDays">0</strong> &nbsp; 总金额: <strong id="sAmt">¥0</strong></small>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+var lastData = [];
+createMS('msCust', '选择客户...');
+
+document.getElementById('btnQuery').onclick = function(){
+    var btn=this; btn.disabled=true; btn.innerHTML='<span class="spinner-border spinner-border-sm"></span> 查询中...';
+    fetch('/api/queries/delivery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        customers:getMSSelected('msCust'), date_start:document.getElementById('f_ds').value, date_end:document.getElementById('f_de').value
+    })}).then(function(r){return r.json()}).then(function(rows){
+        lastData=rows; var tb=document.getElementById('tbody');
+        if(!rows.length){tb.innerHTML='<tr><td colspan="4" class="text-center text-muted py-4">无匹配记录</td></tr>';document.getElementById('footer').style.display='none';return;}
+        var amt=0,p=[];
+        for(var i=0;i<rows.length;i++){var r=rows[i];amt+=r['金额']||0;
+            p.push('<tr><td>'+(i+1)+'</td><td>'+escH(r['日期'])+'</td><td><small>'+escH(r['单据'])+'</small></td><td class="text-end"><strong>'+FA(r['金额'])+'</strong></td></tr>');}
+        tb.innerHTML=p.join(''); document.getElementById('sDays').textContent=rows.length; document.getElementById('sAmt').textContent='\u00a5'+FA(amt); document.getElementById('footer').style.display='flex';
+    }).finally(function(){btn.disabled=false;btn.innerHTML='<i class="bi bi-search"></i> 查询';});
+};
+
+document.getElementById('btnExport').onclick=function(){
+    if(!lastData.length){alert('请先查询');return;}
+    fetch('/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:lastData,filename:'送货单'})}).then(function(r){return r.blob()}).then(function(b){var u=URL.createObjectURL(b);var a=document.createElement('a');a.href=u;a.download='送货单.xlsx';a.click()});
+};
+
+var now=new Date();document.getElementById('f_ds').value=now.getFullYear()+'-'+(now.getMonth()+1).toString().padStart(2,'0')+'-01';
+document.getElementById('f_de').value=now.toISOString().slice(0,10);
+</script>
+{% endblock %}

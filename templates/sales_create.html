@@ -1,0 +1,700 @@
+﻿{% extends "base.html" %}
+{% block title %}销售出库 - 进销存管理{% endblock %}
+{% block content %}
+<style>
+.quick-panel { border-left: 2px solid #dee2e6; height: calc(100vh - 160px); display: flex; flex-direction: column; overflow: hidden; }
+.quick-panel-header { padding: 10px; border-bottom: 1px solid #dee2e6; flex-shrink: 0; background: #fafafa; }
+.quick-panel-body { flex: 1; overflow-y: auto; padding: 6px; }
+.cat-group { margin-bottom: 4px; }
+.cat-hdr { display: flex; align-items: center; padding: 5px 8px; background: #e9ecef; border-radius: 4px; cursor: pointer; user-select: none; font-size: 12px; }
+.cat-hdr:hover { background: #dee2e6; }
+.quick-prod { padding: 6px 8px; border-bottom: 1px solid #f0f0f0; cursor: pointer; font-size: 12px; }
+.quick-prod:hover { background: #e7f1ff; }
+.quick-prod:last-child { border-bottom: none; }
+</style>
+
+<div class="d-flex align-items-center mb-3">
+    <h5 class="mb-0 me-auto"><i class="bi bi-truck me-2"></i>销售出库</h5>
+    <span class="text-muted small">单据编号：<strong class="text-primary" id="orderNo">{{ order_no }}</strong></span>
+</div>
+
+<div class="row g-3">
+    <div class="col-md-8">
+        <div class="card mb-2">
+            <div class="card-header py-1"><strong>基本信息</strong></div>
+            <div class="card-body py-2">
+                <div class="row g-2">
+                    <div class="col-md-3">
+                        <label class="form-label small mb-1">单据日期</label>
+                        <input type="date" class="form-control form-control-sm" id="hDate">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small mb-1">购买单位 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control form-control-sm" id="hCustomer" autocomplete="off" placeholder="输入单位名称" list="custList">
+                        <datalist id="custList"></datalist>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small mb-1">联系人</label>
+                        <input type="text" class="form-control form-control-sm" id="hContact" placeholder="联系人">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small mb-1">电话</label>
+                        <input type="text" class="form-control form-control-sm" id="hPhone" placeholder="电话">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small mb-1">发货仓库</label>
+                        <select class="form-select form-select-sm" id="hWarehouse">
+                            {% for w in warehouses %}<option value="{{ w.name }}">{{ w.name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small mb-1">联系地址</label>
+                        <input type="text" class="form-control form-control-sm" id="hAddress" placeholder="详细地址">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small mb-1">经手人</label>
+                        <input type="text" class="form-control form-control-sm" id="hHandler" placeholder="经手人">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small mb-1">备注</label>
+                        <input type="text" class="form-control form-control-sm" id="hRemark" placeholder="备注">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header py-1 d-flex justify-content-between align-items-center">
+                <strong>商品明细</strong>
+                <button class="btn btn-sm btn-outline-primary" id="btnAddRow"><i class="bi bi-plus-lg me-1"></i>增行</button>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered mb-0" style="min-width:600px">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width:30px">#</th>
+                            <th style="width:110px">编号</th>
+                            <th style="width:auto">商品</th>
+                            <th style="width:60px">单位</th>
+                            <th style="width:80px">数量</th>
+                            <th style="width:90px">单价</th>
+                            <th style="width:100px">金额</th>
+                            <th style="width:120px">备注</th>
+                            <th style="width:30px"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="itemsBody"></tbody>
+                </table>
+            </div>
+            <div class="card-footer py-1 d-flex justify-content-end align-items-center gap-4">
+                <span>合计：<strong id="totalQty" class="text-primary">0</strong> 件</span>
+                <span>金额：<strong id="totalAmt" class="text-primary">0.00</strong> 元</span>
+            </div>
+        </div>
+
+        <div class="mt-2 d-flex gap-2">
+            <button class="btn btn-primary btn-lg" id="btnSubmit"><i class="bi bi-check-circle me-1"></i>确认出库</button>
+            <button class="btn btn-outline-primary btn-lg" id="btnPrint"><i class="bi bi-printer me-1"></i>打印预览</button>
+            <button class="btn btn-outline-secondary btn-lg" id="btnReset"><i class="bi bi-arrow-counterclockwise me-1"></i>重置</button>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="quick-panel">
+            <div class="quick-panel-header">
+                <label class="form-label small mb-1 fw-bold"><i class="bi bi-lightning me-1"></i>快捷添加</label>
+                <input type="text" class="form-control form-control-sm" id="quickSearch" placeholder="搜索商品名称或编号..." autocomplete="off">
+            </div>
+            <div class="quick-panel-body" id="quickList">
+                <div class="text-muted text-center py-5"><i class="bi bi-hourglass-split"></i><br>加载中...</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 打印模板选择 -->
+<div class="modal fade" id="tplModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title"><i class="bi bi-printer me-1"></i>选择打印模板</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0" id="tplList"></div>
+        </div>
+    </div>
+</div>
+
+<!-- 打印预览 -->
+<div class="modal fade" id="printModal" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title"><i class="bi bi-eye me-1"></i>打印预览</h6>
+                <div class="ms-auto me-3"><button class="btn btn-sm btn-primary" id="doPrintBtn"><i class="bi bi-printer me-1"></i>打印</button></div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0">
+                <iframe id="printFrame" style="width:100%;height:72vh;border:none;display:block"></iframe>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    var allProducts = {{ products | tojson | safe }};
+    var rowObjects = [];
+    var rowIdx = 0;
+    var _tplCache = null;
+    var _printData = null;
+    var _customerPrices = {};  // customer price cache: {productCode: price}
+
+    // ── Init ──
+    document.getElementById('hDate').value = _today();
+    document.getElementById('quickSearch').addEventListener('input', function() {
+        renderQuickList(this.value);
+    });
+    addRow();
+    loadCustomers();
+    renderQuickList('');
+
+    function _today() {
+        var d = new Date();
+        return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
+    }
+    function pad(n) { return n < 10 ? '0'+n : ''+n; }
+
+    // ── Load customers ──
+    function loadCustomers() {
+        fetch('/api/sales/customers?q=')
+            .then(function(r){ return r.json(); })
+            .then(function(data) {
+                var dl = document.getElementById('custList');
+                if (!dl) return;
+                var h = '';
+                for (var i = 0; i < data.length; i++) {
+                    var c = data[i];
+                    h += '<option value="' + _e(c.bfullname||'') + '" data-tel="' + _e(c.Tel||'') + '" data-addr="' + _e(c.Address||'') + '">';
+                }
+                dl.innerHTML = h;
+            });
+    }
+
+    document.getElementById('hCustomer').addEventListener('change', function() {
+        var opts = document.getElementById('custList').options;
+        for (var i = 0; i < opts.length; i++) {
+            if (opts[i].value === this.value) {
+                document.getElementById('hPhone').value = opts[i].getAttribute('data-tel') || '';
+                document.getElementById('hAddress').value = opts[i].getAttribute('data-addr') || '';
+                break;
+            }
+        }
+    });
+
+    // ── Add row ──
+    function addRow(code, name, unit, price) {
+        code = code || ''; name = name || ''; unit = unit || ''; price = parseFloat(price) || 0;
+        rowIdx++;
+        var idx = rowIdx;
+        var tbody = document.getElementById('itemsBody');
+        var tr = tbody.insertRow();
+        tr.id = 'row-' + idx;
+
+        // 序号
+        var td0 = tr.insertCell(-1);
+        td0.className = 'text-center text-muted small align-middle';
+        td0.style.width = '30px';
+        td0.textContent = tbody.rows.length;
+
+        // 商品编号
+        var tdCode = tr.insertCell(-1);
+        var codeEl = document.createElement('input');
+        codeEl.type = 'text';
+        codeEl.className = 'form-control form-control-sm';
+        codeEl.id = 'code-' + idx;
+        codeEl.value = code;
+        codeEl.placeholder = '编号';
+        codeEl.style.width = '100px';
+        codeEl.addEventListener('change', function() { onCodeChange(idx); });
+        tdCode.appendChild(codeEl);
+
+        // 商品名称
+        var tdName = tr.insertCell(-1);
+        var nameEl = document.createElement('input');
+        nameEl.type = 'text';
+        nameEl.className = 'form-control form-control-sm';
+        nameEl.id = 'name-' + idx;
+        nameEl.value = name;
+        nameEl.placeholder = '\u5546\u54c1\u540d\u79f0';
+        nameEl.setAttribute('list', 'prodDL-' + idx);
+        nameEl.autocomplete = 'off';
+        nameEl.addEventListener('change', function() { onNameChange(idx); });
+        var dl = document.createElement('datalist');
+        dl.id = 'prodDL-' + idx;
+        var optsH = '';
+        for (var pi = 0; pi < allProducts.length; pi++) {
+            var p = allProducts[pi];
+            optsH += '<option value="' + _e(p.pfullname||'') + '" data-code="' + _e(p.pusercode||'') + '" data-unit="' + _e(p.Unit||'') + '" data-price="' + (p.salePrice1||p.retailPrice||0) + '">';
+        }
+        dl.innerHTML = optsH;
+        tdName.appendChild(nameEl);
+        tdName.appendChild(dl);
+
+        // 单位
+        var tdUnit = tr.insertCell(-1);
+        var unitEl = document.createElement('input');
+        unitEl.type = 'text';
+        unitEl.className = 'form-control form-control-sm text-center';
+        unitEl.id = 'unit-' + idx;
+        unitEl.value = unit;
+        unitEl.placeholder = '\u5355\u4f4d';
+        unitEl.style.width = '60px';
+        tdUnit.appendChild(unitEl);
+
+        // 数量
+        var tdQty = tr.insertCell(-1);
+        var qtyEl = document.createElement('input');
+        qtyEl.type = 'number';
+        qtyEl.className = 'form-control form-control-sm text-end';
+        qtyEl.id = 'qty-' + idx;
+        qtyEl.value = '1';
+        qtyEl.min = '0'; qtyEl.step = '1';
+        qtyEl.style.width = '80px';
+        qtyEl.addEventListener('input', function() { calcRow(idx); calcAll(); });
+        tdQty.appendChild(qtyEl);
+
+        // 单价
+        var tdPrice = tr.insertCell(-1);
+        var priceEl = document.createElement('input');
+        priceEl.type = 'number';
+        priceEl.className = 'form-control form-control-sm text-end';
+        priceEl.id = 'price-' + idx;
+        priceEl.value = price > 0 ? price.toFixed(2) : '';
+        priceEl.min = '0'; priceEl.step = '0.01';
+        priceEl.style.width = '90px';
+        priceEl.addEventListener('input', function() { calcRow(idx); calcAll(); });
+        tdPrice.appendChild(priceEl);
+
+        // 金额
+        var tdAmt = tr.insertCell(-1);
+        tdAmt.className = 'text-end align-middle fw-bold text-primary';
+        tdAmt.style.width = '100px';
+        tdAmt.id = 'amt-' + idx;
+        tdAmt.textContent = '0.00';
+
+        // 备注
+        var tdRem = tr.insertCell(-1);
+        var remEl = document.createElement('input');
+        remEl.type = 'text';
+        remEl.className = 'form-control form-control-sm';
+        remEl.id = 'rem-' + idx;
+        remEl.placeholder = '\u5907\u6ce8';
+        remEl.style.width = '110px';
+        tdRem.appendChild(remEl);
+
+        // 删除
+        var tdDel = tr.insertCell(-1);
+        tdDel.className = 'text-center align-middle';
+        tdDel.style.width = '30px';
+        var delBtn = document.createElement('button');
+        delBtn.className = 'btn btn-sm text-danger';
+        delBtn.innerHTML = '<i class="bi bi-x-lg"></i>';
+        delBtn.addEventListener('click', function() { delRow(idx); });
+        tdDel.appendChild(delBtn);
+
+        rowObjects.push({ idx: idx, tr: tr, codeEl: codeEl, nameEl: nameEl, unitEl: unitEl,
+                          qtyEl: qtyEl, priceEl: priceEl, amtEl: tdAmt, remEl: remEl });
+        if (name || code) { calcRow(idx); calcAll(); }
+    }
+
+    function calcRow(idx) {
+        for (var i = 0; i < rowObjects.length; i++) {
+            if (rowObjects[i].idx === idx) {
+                var r = rowObjects[i];
+                var q = parseFloat(r.qtyEl.value) || 0;
+                var p = parseFloat(r.priceEl.value) || 0;
+                r.amtEl.textContent = (q * p).toFixed(2);
+                break;
+            }
+        }
+    }
+
+    function calcAll() {
+        var tq = 0, ta = 0;
+        for (var i = 0; i < rowObjects.length; i++) {
+            var q = parseFloat(rowObjects[i].qtyEl.value) || 0;
+            var p = parseFloat(rowObjects[i].priceEl.value) || 0;
+            tq += q; ta += q * p;
+        }
+        document.getElementById('totalQty').textContent = tq;
+        document.getElementById('totalAmt').textContent = ta.toFixed(2);
+    }
+
+    function delRow(idx) {
+        var tbody = document.getElementById('itemsBody');
+        var tr = document.getElementById('row-' + idx);
+        if (tr) tbody.removeChild(tr);
+        rowObjects = rowObjects.filter(function(r){ return r.idx !== idx; });
+        for (var i = 0; i < tbody.rows.length; i++) {
+            tbody.rows[i].cells[0].textContent = i + 1;
+        }
+        calcAll();
+    }
+
+    function _getCustPrice(code) {
+        var cp = _customerPrices[code];
+        return (cp != null && cp > 0) ? cp : null;
+    }
+
+    function onCodeChange(idx) {
+        var code = (document.getElementById('code-' + idx) || {}).value || '';
+        if (!code) return;
+        for (var i = 0; i < allProducts.length; i++) {
+            var p = allProducts[i];
+            if ((p.pusercode||'') === code) {
+                document.getElementById('name-' + idx).value = p.pfullname || '';
+                document.getElementById('unit-' + idx).value = p.Unit || '';
+                var pr = p.salePrice1 || p.retailPrice || 0;
+                document.getElementById('price-' + idx).value = pr > 0 ? pr.toFixed(2) : '';
+                calcRow(idx); calcAll();
+                return;
+            }
+        }
+    }
+
+    function onNameChange(idx) {
+        var name = (document.getElementById('name-' + idx) || {}).value || '';
+        if (!name) return;
+        for (var i = 0; i < allProducts.length; i++) {
+            var p = allProducts[i];
+            if ((p.pfullname||'') === name) {
+                document.getElementById('code-' + idx).value = p.pusercode || '';
+                document.getElementById('unit-' + idx).value = p.Unit || '';
+                var pr = p.salePrice1 || p.retailPrice || 0;
+                document.getElementById('price-' + idx).value = pr > 0 ? pr.toFixed(2) : '';
+                calcRow(idx); calcAll();
+                return;
+            }
+        }
+    }
+
+    document.getElementById('btnAddRow').addEventListener('click', function() {
+        addRow(); calcAll();
+    });
+
+    // ── Quick product list ──
+    function renderQuickList(kw) {
+        kw = (kw||'').toLowerCase().trim();
+        var el = document.getElementById('quickList');
+        if (!el) return;
+        var groups = {}, order = [];
+        for (var i = 0; i < allProducts.length; i++) {
+            var p = allProducts[i];
+            var n = p.pfullname||'', c = p.pusercode||'';
+            if (kw && n.toLowerCase().indexOf(kw) === -1 && c.toLowerCase().indexOf(kw) === -1) continue;
+            var cat = p.category || '\u672a\u5206\u7c7b';
+            if (!groups[cat]) { groups[cat] = []; order.push(cat); }
+            groups[cat].push(p);
+        }
+        if (!order.length) {
+            el.innerHTML = '<div class="text-muted text-center py-5"><i class="bi bi-inbox fs-2 d-block mb-2"></i>\u672a\u627e\u5230\u5546\u54c1</div>';
+            return;
+        }
+        var h = '';
+        for (var ci = 0; ci < order.length; ci++) {
+            var cat = order[ci];
+            var prods = groups[cat];
+            var cid = 'qc' + ci;
+            h += '<div class="cat-group">';
+            h += '<div class="cat-hdr" data-cat="' + _a(cid) + '">';
+            h += '<i class="bi bi-chevron-right me-1" id="qi' + _a(cid) + '"></i>';
+            h += '<strong>' + _e(cat) + '</strong>';
+            h += '<span class="badge bg-secondary ms-auto me-1" style="font-size:10px">' + prods.length + '</span>';
+            h += '</div>';
+            h += '<div class="cat-body" id="' + _a(cid) + '" style="display:none">';
+            for (var pi = 0; pi < prods.length; pi++) {
+                var pr = prods[pi];
+                h += '<div class="prod-item" data-name="' + _a(pr.pfullname||'') + '" data-code="' + _a(pr.pusercode||'') + '" data-unit="' + _a(pr.Unit||'') + '" data-price="' + (pr.salePrice1||pr.retailPrice||0) + '">';
+                h += '<div class="prod-name">' + _e(pr.pfullname||'') + '</div>';
+                h += '<div class="prod-meta">' + _e(pr.pusercode||'') + ' &middot; ' + _e(pr.Unit||'') + '</div>';
+                h += '</div>';
+            }
+            h += '</div></div>';
+        }
+        el.innerHTML = h;
+    }
+
+    // Delegated click for quick list
+    document.getElementById('quickList').addEventListener('click', function(e) {
+        var hdr = e.target.closest('[data-cat]');
+        if (hdr) {
+            var id = hdr.getAttribute('data-cat');
+            var body = document.getElementById(id);
+            var ic = document.getElementById('qi' + id);
+            if (!body) return;
+            var open = body.style.display === 'none';
+            body.style.display = open ? '' : 'none';
+            if (ic) {
+                ic.className = open ? 'bi bi-chevron-down me-1' : 'bi bi-chevron-right me-1';
+            }
+            return;
+        }
+        var item = e.target.closest('[data-name]');
+        if (item) {
+            quickAdd(
+                item.getAttribute('data-code') || '',
+                item.getAttribute('data-name') || '',
+                item.getAttribute('data-unit') || '',
+                parseFloat(item.getAttribute('data-price')) || 0
+            );
+        }
+    });
+
+    // quickAdd: if first row is empty, fill it; otherwise add new row
+    function quickAdd(code, name, unit, price) {
+        if (rowObjects.length > 0) {
+            var first = rowObjects[0];
+            var firstEmpty = !first.nameEl.value.trim() && !first.codeEl.value.trim();
+            if (firstEmpty) {
+                first.codeEl.value = code;
+                first.nameEl.value = name;
+                first.unitEl.value = unit;
+                first.priceEl.value = price > 0 ? price.toFixed(2) : '';
+                calcRow(first.idx);
+                calcAll();
+                var se = document.getElementById('quickSearch');
+                if (se) { se.value = ''; renderQuickList(''); }
+                return;
+            }
+        }
+        addRow(code, name, unit, price);
+        calcAll();
+        var se = document.getElementById('quickSearch');
+        if (se) { se.value = ''; renderQuickList(''); }
+    }
+
+    // ── HTML helpers ──
+    function _e(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function _a(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    // ── Chinese number ──
+    function _cn(n) {
+        n = parseFloat(n) || 0;
+        if (n === 0) return '\u96f6\u5143\u6574';
+        var digits = '\u96f6\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d';
+        var units = ['\u5143', '\u62fe', '\u4f70', '\u4edf', '\u4e07', '\u62fe\u4e07', '\u4f70\u4e07', '\u4edf\u4e07', '\u4ebf'];
+        var neg = n < 0; if (neg) n = -n;
+        var ip = Math.floor(n);
+        var dp = Math.round((n - ip) * 100);
+        var s = String(ip), r = '';
+        for (var i = 0; i < s.length; i++) {
+            var d = parseInt(s[i]), pos = s.length - i - 1;
+            if (d === 0) {
+                if (pos % 4 === 0 && r && r[r.length-1] !== '\u96f6') r += '\u96f6';
+            } else {
+                if (r && r[r.length-1] === '\u96f6') {}
+                r += digits[d];
+                if (pos === 1) r += '\u62fe';
+                else if (pos === 2) r += '\u767e';
+                else if (pos === 3) r += '\u5343';
+                else if (pos === 4) r += '\u4e07';
+                else if (pos === 8) r += '\u4ebf';
+            }
+        }
+        r = r.replace(/\u96f6+$/, '');
+        if (!r) r = '\u96f6';
+        if (neg) r = '\u8d1f' + r;
+        r += '\u5143';
+        if (dp > 0) {
+            var jiao = Math.floor(dp / 10), fen = dp % 10;
+            if (jiao > 0) r += digits[jiao] + '\u89d2';
+            if (fen > 0) r += digits[fen] + '\u5206';
+        } else {
+            r += '\u6574';
+        }
+        return r;
+    }
+
+    // ── 打印预览 ──
+    // NOTE: Placeholders below are for the print template (not Jinja2 variables).
+    // They are written as string concatenation to avoid Jinja2 processing.
+    var PH = function(k) { return '{{' + k + '}}'; };  // e.g. PH('row_no') returns the placeholder string
+
+    document.getElementById('btnPrint').addEventListener('click', function() {
+        var customer = document.getElementById('hCustomer').value.trim();
+        if (!customer) { alert('\u8bf7\u586b\u5199\u8d2d\u4e70\u5355\u4f4d'); return; }
+        var items = [];
+        for (var i = 0; i < rowObjects.length; i++) {
+            var r = rowObjects[i];
+            var nm = r.nameEl.value.trim();
+            if (!nm) continue;
+            var q = parseFloat(r.qtyEl.value) || 0;
+            if (q <= 0) { alert('\u7b2c' + (i+1) + '\u884c\u6570\u91cf\u5fc5\u987b\u5927\u4e8e0'); r.qtyEl.focus(); return; }
+            var p = parseFloat(r.priceEl.value) || 0;
+            items.push({ name: nm, code: r.codeEl.value.trim(), unit: r.unitEl.value.trim(), qty: q, price: p, amount: q * p });
+        }
+        if (!items.length) { alert('\u8bf7\u81f3\u5c11\u6dfb\u52a0\u4e00\u4e2a\u5546\u54c1'); return; }
+        var tq = 0, ta = 0;
+        for (var i = 0; i < items.length; i++) { tq += items[i].qty; ta += items[i].amount; }
+        _printData = {
+            company_name: '\u6842\u5473\u4f18\u54c1\u8d38\u6613\u6709\u9650\u516c\u53f8',
+            order_no: document.getElementById('orderNo').textContent.trim(),
+            order_date: document.getElementById('hDate').value,
+            customer: customer,
+            contact: document.getElementById('hContact').value.trim(),
+            phone: document.getElementById('hPhone').value.trim(),
+            address: document.getElementById('hAddress').value.trim(),
+            warehouse: document.getElementById('hWarehouse').value,
+            handler: document.getElementById('hHandler').value.trim(),
+            remark: document.getElementById('hRemark').value.trim(),
+            items: items, total_qty: tq, total_amount: ta,
+            total_amount_cn: _cn(ta)
+        };
+        fetch('/api/print/templates')
+            .then(function(r) { return r.json(); })
+            .then(function(tpls) {
+                _tplCache = tpls;
+                if (!tpls || !tpls.length) { alert('\u6682\u65e0\u6253\u5370\u6a21\u677f'); return; }
+                if (tpls.length === 1) {
+                    _renderPrint(tpls[0].body_content);
+                } else {
+                    var el = document.getElementById('tplList');
+                    var h = '';
+                    for (var i = 0; i < tpls.length; i++) {
+                        var t = tpls[i];
+                        var star = t.is_default ? ' <span class="badge bg-success">\u9ed8\u8ba4</span>' : '';
+                        h += '<button class="list-group-item list-group-item-action" type="button" data-tpl="' + t.id + '">';
+                        h += '<i class="bi bi-file-earmark-text me-2"></i>' + _e(t.name||'\u672a\u547d\u540d') + star + '</button>';
+                    }
+                    el.innerHTML = h;
+                    el.onclick = function(e) {
+                        var btn = e.target.closest('[data-tpl]');
+                        if (!btn) return;
+                        var tid = parseInt(btn.getAttribute('data-tpl'));
+                        var tpl = (_tplCache||[]).find(function(x){ return x.id === tid; });
+                        if (tpl && tpl.body_content) {
+                            var m = document.getElementById('tplModal');
+                            bootstrap.Modal.getInstance(m).hide();
+                            m.addEventListener('hidden.bs.modal', function h2() {
+                                m.removeEventListener('hidden.bs.modal', h2);
+                                _renderPrint(tpl.body_content);
+                            }, { once: true });
+                        }
+                    };
+                    new bootstrap.Modal(document.getElementById('tplModal')).show();
+                }
+            })
+            .catch(function(e) { alert('\u52a0\u8f7d\u6a21\u677f\u5931\u8d25: ' + e.message); });
+    });
+
+    function _renderPrint(body) {
+        if (!body || !_printData) { alert('\u6570\u636e\u6216\u6a21\u677f\u4e3a\u7a7a'); return; }
+        var data = _printData;
+        // Build item rows - use PH() to avoid Jinja2 eating braces
+        var rowTpl = '<tr>'
+            + '<td class="center">' + PH('row_no') + '</td>'
+            + '<td>' + PH('name') + '</td>'
+            + '<td class="center">' + PH('unit') + '</td>'
+            + '<td class="num">' + PH('qty') + '</td>'
+            + '<td class="num">' + PH('price') + '</td>'
+            + '<td class="num">' + PH('amount') + '</td>'
+            + '</tr>';
+        var rowsHtml = '';
+        for (var i = 0; i < data.items.length; i++) {
+            var it = data.items[i];
+            var row = rowTpl;
+            row = row.split(PH('row_no')).join(String(i + 1));
+            row = row.split(PH('name')).join(_e(it.name || ''));
+            row = row.split(PH('unit')).join(_e(it.unit || ''));
+            row = row.split(PH('qty')).join(String(it.qty || 0));
+            row = row.split(PH('price')).join(Number(it.price || 0).toFixed(2));
+            row = row.split(PH('amount')).join(Number(it.amount || 0).toFixed(2));
+            rowsHtml += row;
+        }
+        var html = body.split(PH('items_rows')).join(rowsHtml);
+        var vars = [
+            ['company_name', data.company_name],
+            ['order_no', data.order_no],
+            ['order_date', data.order_date],
+            ['customer', data.customer],
+            ['contact', data.contact],
+            ['phone', data.phone],
+            ['address', data.address],
+            ['warehouse', data.warehouse],
+            ['handler', data.handler],
+            ['remark', data.remark],
+            ['total_qty', String(data.total_qty || 0)],
+            ['total_amount', Number(data.total_amount || 0).toFixed(2)],
+            ['total_amount_cn', data.total_amount_cn || '']
+        ];
+        for (var vi = 0; vi < vars.length; vi++) {
+            html = html.split(PH(vars[vi][0])).join(_e(String(vars[vi][1] || '')));
+        }
+        document.getElementById('printFrame').srcdoc = html;
+        new bootstrap.Modal(document.getElementById('printModal')).show();
+    }
+
+    document.getElementById('doPrintBtn').addEventListener('click', function() {
+        var f = document.getElementById('printFrame');
+        if (f && f.contentWindow) { f.contentWindow.focus(); f.contentWindow.print(); }
+    });
+
+    // ── 提交 ──
+    document.getElementById('btnSubmit').addEventListener('click', function() {
+        var customer = document.getElementById('hCustomer').value.trim();
+        if (!customer) { alert('\u8bf7\u586b\u5199\u8d2d\u4e70\u5355\u4f4d'); return; }
+        var items = [];
+        for (var i = 0; i < rowObjects.length; i++) {
+            var r = rowObjects[i];
+            var nm = r.nameEl.value.trim();
+            if (!nm) continue;
+            var q = parseFloat(r.qtyEl.value) || 0;
+            if (q <= 0) { alert('\u7b2c'+(i+1)+'\u884c\u6570\u91cf\u5fc5\u987b\u5927\u4e8e0'); r.qtyEl.focus(); return; }
+            items.push({ name: nm, code: r.codeEl.value.trim(), unit: r.unitEl.value.trim(),
+                         qty: q, price: parseFloat(r.priceEl.value)||0, remark: r.remEl.value.trim() });
+        }
+        if (!items.length) { alert('\u8bf7\u81f3\u5c11\u6dfb\u52a0\u4e00\u4e2a\u5546\u54c1'); return; }
+        var body = {
+            header: {
+                order_no: document.getElementById('orderNo').textContent.trim(),
+                order_date: document.getElementById('hDate').value,
+                customer: customer,
+                contact: document.getElementById('hContact').value.trim(),
+                phone: document.getElementById('hPhone').value.trim(),
+                address: document.getElementById('hAddress').value.trim(),
+                handler: document.getElementById('hHandler').value.trim(),
+                warehouse: document.getElementById('hWarehouse').value,
+                remark: document.getElementById('hRemark').value.trim()
+            },
+            items: items
+        };
+        fetch('/api/sales/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+            .then(function(r) { return r.json(); })
+            .then(function(res) {
+                if (res.success) {
+                    alert('\u51fa\u5e93\u6210\u529f\uff01\u5355\u53f7: ' + res.order_no + '\n\u5171 ' + items.length + ' \u4e2a\u5546\u54c1');
+                    window.location.reload();
+                } else { alert('\u51fa\u5e93\u5931\u8d25: ' + (res.msg||'')); }
+            })
+            .catch(function(e) { alert('\u63d0\u4ea4\u5931\u8d25: ' + e.message); });
+    });
+
+    document.getElementById('btnReset').addEventListener('click', function() {
+        if (!confirm('\u786e\u5b9a\u8981\u91cd\u7f6e\u8868\u5355\uff1f')) return;
+        window.location.reload();
+    });
+})();
+</script>
+{% endblock %}
+

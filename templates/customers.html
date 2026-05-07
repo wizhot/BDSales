@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}客户信息 - 进销存管理{% endblock %}
+{% block content %}
+<h5 class="mb-3"><i class="bi bi-people me-2"></i>客户信息管理</h5>
+
+<div class="search-bar d-flex align-items-center gap-2">
+    <form class="d-flex flex-grow-1" method="get">
+        <input type="text" name="q" value="{{ keyword }}" class="form-control" placeholder="搜索客户名称/编码..." style="max-width:300px">
+        <button class="btn btn-primary ms-2"><i class="bi bi-search"></i></button>
+        {% if keyword %}<a href="/customers" class="btn btn-outline-secondary">清除</a>{% endif %}
+    </form>
+    <button class="btn btn-success" onclick="showAdd()"><i class="bi bi-plus-lg"></i> 新增客户</button>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        {% if rows %}
+        <div class="table-responsive">
+            <table class="table table-hover table-sm mb-0">
+                <thead>
+                    <tr><th>ID</th><th>客户名称</th><th>编码</th><th>联系人</th><th>电话</th><th>地址</th><th>邮箱</th><th>备注</th><th style="width:100px">操作</th></tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr>
+                        <td>{{ r['btypeid'] }}</td>
+                        <td><strong>{{ r['bfullname'] or '' }}</strong></td>
+                        <td>{{ r['busercode'] or '' }}</td>
+                        <td>{{ r['Person'] or '' }}</td>
+                        <td>{{ r['Tel'] or '' }}</td>
+                        <td><small>{{ r['Address'] or '' }}</small></td>
+                        <td><small>{{ r['EMail'] or '' }}</small></td>
+                        <td><small>{{ r['bcomment'] or '' }}</small></td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-primary btn-action" onclick='showEdit({{ r|tojson }})'><i class="bi bi-pencil"></i></button>
+                            <button class="btn btn-sm btn-outline-danger btn-action" onclick="del({{ r['btypeid'] }}, '{{ r['bfullname'] or '' }}')"><i class="bi bi-trash"></i></button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state"><i class="bi bi-people d-block"></i><p>暂无客户数据</p>
+            <button class="btn btn-primary" onclick="showAdd()"><i class="bi bi-plus-lg"></i> 新增客户</button></div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="modal fade" id="custModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title" id="mTitle">新增客户</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" id="eId">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">客户名称 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="eName">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">客户编码</label>
+                        <input type="text" class="form-control" id="eCode">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">联系人</label>
+                        <input type="text" class="form-control" id="ePerson">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">电话</label>
+                        <input type="text" class="form-control" id="eTel">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">传真</label>
+                        <input type="text" class="form-control" id="eFax">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">邮箱</label>
+                        <input type="email" class="form-control" id="eEmail">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">地址</label>
+                        <input type="text" class="form-control" id="eAddress">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">邮编</label>
+                        <input type="text" class="form-control" id="ePost">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">备注</label>
+                        <input type="text" class="form-control" id="eComment">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button class="btn btn-primary" onclick="save()">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let m;
+document.addEventListener('DOMContentLoaded', () => { m = new bootstrap.Modal(document.getElementById('custModal')); });
+function showAdd() {
+    document.getElementById('mTitle').textContent='新增客户';
+    document.getElementById('eId').value='';
+    ['eName','eCode','ePerson','eTel','eFax','eEmail','eAddress','ePost','eComment'].forEach(i=>document.getElementById(i).value='');
+    m.show();
+}
+function showEdit(r) {
+    document.getElementById('mTitle').textContent='编辑客户';
+    document.getElementById('eId').value=r.btypeid;
+    document.getElementById('eName').value=r.bfullname||'';
+    document.getElementById('eCode').value=r.busercode||'';
+    document.getElementById('ePerson').value=r.Person||'';
+    document.getElementById('eTel').value=r.Tel||'';
+    document.getElementById('eFax').value=r.Fax||'';
+    document.getElementById('eEmail').value=r.EMail||'';
+    document.getElementById('eAddress').value=r.Address||'';
+    document.getElementById('ePost').value=r.PostCode||'';
+    document.getElementById('eComment').value=r.bcomment||'';
+    m.show();
+}
+async function save() {
+    const id=document.getElementById('eId').value;
+    const data = {
+        bfullname: document.getElementById('eName').value,
+        busercode: document.getElementById('eCode').value,
+        Person: document.getElementById('ePerson').value,
+        Tel: document.getElementById('eTel').value,
+        Fax: document.getElementById('eFax').value,
+        EMail: document.getElementById('eEmail').value,
+        Address: document.getElementById('eAddress').value,
+        PostCode: document.getElementById('ePost').value,
+        bcomment: document.getElementById('eComment').value
+    };
+    if (!data.bfullname.trim()) { alert('客户名称不能为空'); return; }
+    const url=id?`/api/customers/${id}`:'/api/customers';
+    const res=await fetch(url,{method:id?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    const r=await res.json(); if(r.success) location.reload(); else alert(r.msg);
+}
+async function del(id,name){if(!confirm('确定删除 "'+name+'"?'))return;const res=await fetch(`/api/customers/${id}`,{method:'DELETE'});const r=await res.json();if(r.success)location.reload();else alert(r.msg);}
+</script>
+{% endblock %}

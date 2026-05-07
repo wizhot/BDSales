@@ -1,0 +1,391 @@
+{% extends "base.html" %}
+{% block title %}打印模板管理 - 桂味优品进销存{% endblock %}
+{% block content %}
+<h5 class="mb-3"><i class="bi bi-printer me-2"></i>打印模板管理</h5>
+
+<div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>模板列表</span>
+        <button class="btn btn-sm btn-primary" onclick="showEditModal()">
+            <i class="bi bi-plus-lg"></i> 新建模板
+        </button>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover table-sm mb-0">
+            <thead>
+                <tr>
+                    <th>模板名称</th>
+                    <th>类型</th>
+                    <th>默认</th>
+                    <th>更新时间</th>
+                    <th style="width:240px">操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in templates %}
+                <tr>
+                    <td>{{ t.name }}</td>
+                    <td>{{ t.template_type }}</td>
+                    <td>{% if t.is_default %}<span class="badge bg-success">默认</span>{% endif %}</td>
+                    <td>{{ t.updated_at }}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-info" onclick="previewTemplate({{ t.id }})"><i class="bi bi-eye"></i> 预览</button>
+                        <button class="btn btn-sm btn-outline-primary" onclick="editTemplate({{ t.id }})"><i class="bi bi-pencil"></i> 编辑</button>
+                        {% if not t.is_default %}
+                        <button class="btn btn-sm btn-outline-success" onclick="setDefault({{ t.id }})">设默认</button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="deleteTemplate({{ t.id }})"><i class="bi bi-trash"></i></button>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+                {% if not templates %}
+                <tr><td colspan="5" class="text-center text-muted py-3">暂无模板，点击"新建模板"创建</td></tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 说明卡片 -->
+<div class="card">
+    <div class="card-header"><i class="bi bi-info-circle me-1"></i>模板变量说明</div>
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-6">
+                <h6>单据头部变量</h6>
+                <table class="table table-sm table-bordered">
+                    <tr><td><code>{{'{{'}}company_name{{'}}'}}</code></td><td>公司名称</td></tr>
+                    <tr><td><code>{{'{{'}}order_no{{'}}'}}</code></td><td>单据编号</td></tr>
+                    <tr><td><code>{{'{{'}}order_date{{'}}'}}</code></td><td>单据日期</td></tr>
+                    <tr><td><code>{{'{{'}}customer{{'}}'}}</code></td><td>购买单位</td></tr>
+                    <tr><td><code>{{'{{'}}contact{{'}}'}}</code></td><td>联系人</td></tr>
+                    <tr><td><code>{{'{{'}}phone{{'}}'}}</code></td><td>联系电话</td></tr>
+                    <tr><td><code>{{'{{'}}address{{'}}'}}</code></td><td>联系地址</td></tr>
+                    <tr><td><code>{{'{{'}}warehouse{{'}}'}}</code></td><td>发货仓库</td></tr>
+                    <tr><td><code>{{'{{'}}handler{{'}}'}}</code></td><td>经手人</td></tr>
+                    <tr><td><code>{{'{{'}}remark{{'}}'}}</code></td><td>备注</td></tr>
+                    <tr><td><code>{{'{{'}}total_qty{{'}}'}}</code></td><td>合计数量</td></tr>
+                    <tr><td><code>{{'{{'}}total_amount{{'}}'}}</code></td><td>合计金额</td></tr>
+                    <tr><td><code>{{'{{'}}total_amount_cn{{'}}'}}</code></td><td>金额大写</td></tr>
+                </table>
+            </div>
+            <div class="col-md-6">
+                <h6>商品明细（<code>{{'{{'}}items_rows{{'}}'}}</code> 处自动展开）</h6>
+                <table class="table table-sm table-bordered">
+                    <tr><td><code>{{'{{'}}row_no{{'}}'}}</code></td><td>行号</td></tr>
+                    <tr><td><code>{{'{{'}}name{{'}}'}}</code></td><td>商品名称</td></tr>
+                    <tr><td><code>{{'{{'}}code{{'}}'}}</code></td><td>商品编号</td></tr>
+                    <tr><td><code>{{'{{'}}unit{{'}}'}}</code></td><td>单位</td></tr>
+                    <tr><td><code>{{'{{'}}qty{{'}}'}}</code></td><td>数量</td></tr>
+                    <tr><td><code>{{'{{'}}price{{'}}'}}</code></td><td>单价</td></tr>
+                    <tr><td><code>{{'{{'}}amount{{'}}'}}</code></td><td>金额</td></tr>
+                </table>
+                <div class="alert alert-info small py-2 mb-0">
+                    模板使用 <strong>HTML 格式</strong>，支持所有CSS样式和中文，预览使用浏览器原生渲染，打印时调用系统打印对话框（可另存PDF）。
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 编辑模态框 -->
+<div class="modal fade" id="editModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="editModalTitle">编辑模板</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="t_id">
+                <div class="row g-2 mb-3">
+                    <div class="col-md-5">
+                        <label class="form-label small">模板名称 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="t_name" placeholder="如：标准销售出库单">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small">模板类型</label>
+                        <select class="form-select" id="t_type">
+                            <option value="sales_order">销售出库单</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small">设为默认</label>
+                        <select class="form-select" id="t_default">
+                            <option value="0">否</option>
+                            <option value="1">是</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2 d-flex align-items-end">
+                        <button class="btn btn-outline-secondary w-100" onclick="previewCurrent()">
+                            <i class="bi bi-eye me-1"></i>预览当前
+                        </button>
+                    </div>
+                </div>
+                <label class="form-label small">HTML 模板内容</label>
+                <textarea class="form-control font-monospace" id="t_body" rows="22" style="font-size:12px"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="saveTemplate()">
+                    <i class="bi bi-check-lg me-1"></i>保存
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 预览模态框 -->
+<div class="modal fade" id="previewModal" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title"><i class="bi bi-eye me-1"></i>打印预览</h6>
+                <div class="ms-auto me-3">
+                    <button class="btn btn-sm btn-primary" onclick="doPrint()">
+                        <i class="bi bi-printer me-1"></i>打印
+                    </button>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0">
+                <iframe id="previewFrame" style="width:100%;height:75vh;border:none"></iframe>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// 默认 HTML 模板
+var DEFAULT_TEMPLATE = '<!DOCTYPE html>\n\
+<html>\n\
+<head>\n\
+<meta charset="utf-8">\n\
+<style>\n\
+  body { font-family: "Microsoft YaHei", "SimSun", sans-serif; font-size: 12px; margin: 0; padding: 20px; }\n\
+  .header { text-align: center; margin-bottom: 10px; }\n\
+  .header h1 { font-size: 20px; margin: 0 0 4px 0; }\n\
+  .header h2 { font-size: 15px; margin: 0; font-weight: normal; }\n\
+  .info-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; margin: 10px 0; border: 1px solid #ccc; padding: 8px; }\n\
+  .info-item { font-size: 11px; }\n\
+  .info-item label { color: #666; }\n\
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; }\n\
+  th, td { border: 1px solid #ccc; padding: 5px 8px; text-align: left; }\n\
+  th { background: #f5f5f5; font-weight: bold; text-align: center; }\n\
+  td.num { text-align: right; }\n\
+  td.center { text-align: center; }\n\
+  .total-row { font-weight: bold; background: #fafafa; }\n\
+  .footer { margin-top: 20px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }\n\
+  .footer-item { border-top: 1px solid #333; padding-top: 4px; font-size: 11px; }\n\
+  .amount-cn { margin: 8px 0; font-size: 12px; }\n\
+  .remark { margin: 8px 0; font-size: 11px; color: #555; }\n\
+  @media print { body { padding: 10px; } }\n\
+</style>\n\
+</head>\n\
+<body>\n\
+<div class="header">\n\
+  <h1>{{company_name}}</h1>\n\
+  <h2>销 售 出 库 单</h2>\n\
+</div>\n\
+<div class="info-grid">\n\
+  <div class="info-item"><label>单据编号：</label>{{order_no}}</div>\n\
+  <div class="info-item"><label>单据日期：</label>{{order_date}}</div>\n\
+  <div class="info-item"><label>发货仓库：</label>{{warehouse}}</div>\n\
+  <div class="info-item"><label>购买单位：</label>{{customer}}</div>\n\
+  <div class="info-item"><label>联系人：</label>{{contact}}</div>\n\
+  <div class="info-item"><label>联系电话：</label>{{phone}}</div>\n\
+  <div class="info-item" style="grid-column:span 2"><label>联系地址：</label>{{address}}</div>\n\
+  <div class="info-item"><label>经手人：</label>{{handler}}</div>\n\
+</div>\n\
+<table>\n\
+  <thead>\n\
+    <tr>\n\
+      <th style="width:40px">序号</th>\n\
+      <th>商品名称</th>\n\
+      <th style="width:60px">单位</th>\n\
+      <th style="width:70px">数量</th>\n\
+      <th style="width:80px">单价</th>\n\
+      <th style="width:90px">金额</th>\n\
+    </tr>\n\
+  </thead>\n\
+  <tbody>\n\
+    {{items_rows}}\n\
+  </tbody>\n\
+  <tfoot>\n\
+    <tr class="total-row">\n\
+      <td colspan="3" class="center">合计</td>\n\
+      <td class="num">{{total_qty}}</td>\n\
+      <td></td>\n\
+      <td class="num">{{total_amount}}</td>\n\
+    </tr>\n\
+  </tfoot>\n\
+</table>\n\
+<div class="amount-cn">金额大写：<strong>{{total_amount_cn}}</strong></div>\n\
+<div class="remark">备注：{{remark}}</div>\n\
+<div class="footer">\n\
+  <div class="footer-item">供方（盖章）：</div>\n\
+  <div class="footer-item">需方（盖章）：</div>\n\
+  <div class="footer-item">制单人：{{handler}}</div>\n\
+</div>\n\
+</body>\n\
+</html>';
+
+// 商品行 HTML 模板
+var ITEM_ROW = '<tr><td class="center">{{row_no}}</td><td>{{name}}</td><td class="center">{{unit}}</td><td class="num">{{qty}}</td><td class="num">{{price}}</td><td class="num">{{amount}}</td></tr>';
+
+function showEditModal() {
+    document.getElementById('t_id').value = '';
+    document.getElementById('t_name').value = '';
+    document.getElementById('t_type').value = 'sales_order';
+    document.getElementById('t_default').value = '0';
+    document.getElementById('t_body').value = DEFAULT_TEMPLATE;
+    document.getElementById('editModalTitle').textContent = '新建模板';
+    new bootstrap.Modal(document.getElementById('editModal')).show();
+}
+
+function editTemplate(id) {
+    fetch('/api/print/templates/' + id)
+        .then(function(r) { return r.json(); })
+        .then(function(t) {
+            document.getElementById('t_id').value = t.id;
+            document.getElementById('t_name').value = t.name || '';
+            document.getElementById('t_type').value = t.template_type || 'sales_order';
+            document.getElementById('t_default').value = t.is_default ? '1' : '0';
+            document.getElementById('t_body').value = t.body_content || DEFAULT_TEMPLATE;
+            document.getElementById('editModalTitle').textContent = '编辑模板：' + (t.name || '');
+            new bootstrap.Modal(document.getElementById('editModal')).show();
+        });
+}
+
+function saveTemplate() {
+    var name = document.getElementById('t_name').value.trim();
+    if (!name) { alert('请填写模板名称'); return; }
+    var body = document.getElementById('t_body').value.trim();
+    if (!body) { alert('模板内容不能为空'); return; }
+
+    var data = {
+        id: document.getElementById('t_id').value || null,
+        name: name,
+        type: document.getElementById('t_type').value,
+        is_default: parseInt(document.getElementById('t_default').value),
+        body_content: body
+    };
+
+    fetch('/api/print/templates', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(data)
+    }).then(function(r) { return r.json(); }).then(function(result) {
+        if (result.success) {
+            bootstrap.Modal.getInstance(document.getElementById('editModal')).hide();
+            location.reload();
+        } else {
+            alert('保存失败：' + result.msg);
+        }
+    });
+}
+
+function deleteTemplate(id) {
+    if (!confirm('确定删除此模板？')) return;
+    fetch('/api/print/templates/' + id, {method: 'DELETE'})
+        .then(function() { location.reload(); });
+}
+
+function setDefault(id) {
+    fetch('/api/print/templates/' + id + '/default', {method: 'POST'})
+        .then(function() { location.reload(); });
+}
+
+// ─── 示例数据 ───
+function makeSampleData() {
+    return {
+        company_name: '桂味优品贸易有限公司',
+        order_no: 'XS20260409001',
+        order_date: '2026-04-09',
+        customer: '示例客户有限公司',
+        contact: '张三',
+        phone: '13800138000',
+        address: '广西南宁市示例路123号',
+        warehouse: '默认仓库',
+        handler: '李四',
+        remark: '请及时验收',
+        items: [
+            {name: '桂花糕（礼盒装）', code: 'GHG001', unit: '盒', qty: 10, price: 68.00, amount: 680.00},
+            {name: '荔枝干（500g）', code: 'LZG001', unit: '袋', qty: 20, price: 35.00, amount: 700.00},
+            {name: '沙糖桔（5斤装）', code: 'STJ001', unit: '箱', qty: 5, price: 45.00, amount: 225.00}
+        ],
+        total_qty: 35,
+        total_amount: 1605.00,
+        total_amount_cn: '壹仟陆佰零伍元整'
+    };
+}
+
+// ─── 变量替换渲染 ───
+function renderHtml(templateHtml, data) {
+    var html = templateHtml;
+    // 1. Expand items_rows
+    var rowsHtml = '';
+    for (var i = 0; i < data.items.length; i++) {
+        var it = data.items[i];
+        rowsHtml += ITEM_ROW
+            .replace(/\{\{row_no\}\}/g, i + 1)
+            .replace(/\{\{name\}\}/g, esc(it.name))
+            .replace(/\{\{code\}\}/g, esc(it.code))
+            .replace(/\{\{unit\}\}/g, esc(it.unit))
+            .replace(/\{\{qty\}\}/g, it.qty)
+            .replace(/\{\{price\}\}/g, it.price.toFixed(2))
+            .replace(/\{\{amount\}\}/g, it.amount.toFixed(2));
+    }
+    html = html.replace(/\{\{items_rows\}\}/g, rowsHtml);
+
+    // 2. Replace header variables
+    var keys = ['company_name','order_no','order_date','customer','contact',
+                'phone','address','warehouse','handler','remark',
+                'total_qty','total_amount','total_amount_cn'];
+    for (var i = 0; i < keys.length; i++) {
+        var k = keys[i];
+        var val = data[k];
+        if (typeof val === 'number') val = val.toFixed(2);
+        html = html.split('{{' + k + '}}').join(esc(String(val || '')));
+    }
+    return html;
+}
+
+function esc(s) {
+    return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ─── 预览 ───
+function previewTemplate(id) {
+    fetch('/api/print/templates/' + id)
+        .then(function(r) { return r.json(); })
+        .then(function(t) {
+            doPreview(t.body_content || '');
+        });
+}
+
+function previewCurrent() {
+    var body = document.getElementById('t_body').value.trim();
+    if (!body) { alert('模板内容为空'); return; }
+    doPreview(body);
+}
+
+function doPreview(bodyContent) {
+    var data = makeSampleData();
+    var html = renderHtml(bodyContent, data);
+    var frame = document.getElementById('previewFrame');
+    frame.srcdoc = html;
+    new bootstrap.Modal(document.getElementById('previewModal')).show();
+}
+
+function doPrint() {
+    var frame = document.getElementById('previewFrame');
+    if (frame && frame.contentWindow) {
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+    }
+}
+</script>
+{% endblock %}

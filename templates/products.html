@@ -1,0 +1,370 @@
+{% extends "base.html" %}
+{% block title %}商品信息 - 进销存管理{% endblock %}
+{% block content %}
+<h5 class="mb-3"><i class="bi bi-box me-2"></i>商品信息管理</h5>
+
+<!-- 搜索栏 -->
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <input type="text" id="searchInput" class="form-control" placeholder="搜索商品名称/编号..." style="max-width:220px" oninput="filterProducts()">
+    <select id="catFilter" class="form-select" style="max-width:150px" onchange="filterProducts()">
+        <option value="">全部分类</option>
+    </select>
+    <!-- 视图切换 -->
+    <div class="btn-group ms-auto">
+        <button class="btn btn-outline-secondary btn-sm active" id="btnViewGroup" onclick="setView('group')" title="分类折叠视图">
+            <i class="bi bi-folder2-open"></i> 分类
+        </button>
+        <button class="btn btn-outline-secondary btn-sm" id="btnViewCard" onclick="setView('card')" title="卡片视图">
+            <i class="bi bi-grid-3x3-gap"></i> 卡片
+        </button>
+        <button class="btn btn-outline-secondary btn-sm" id="btnViewTable" onclick="setView('table')" title="表格视图">
+            <i class="bi bi-table"></i> 表格
+        </button>
+    </div>
+    <button class="btn btn-success btn-sm" onclick="showAddModal()"><i class="bi bi-plus-lg"></i> 新增</button>
+    <button class="btn btn-outline-warning btn-sm" onclick="syncProducts()"><i class="bi bi-arrow-repeat"></i> 同步</button>
+</div>
+
+<!-- 统计栏 -->
+<div class="d-flex align-items-center gap-3 mb-2 small text-muted">
+    <span>共 <strong id="totalCount">0</strong> 个商品</span>
+    <span id="filterInfo"></span>
+    <button class="btn btn-link btn-sm p-0 text-muted" onclick="toggleAllGroups(true)"><i class="bi bi-chevron-double-down"></i> 全部展开</button>
+    <button class="btn btn-link btn-sm p-0 text-muted" onclick="toggleAllGroups(false)"><i class="bi bi-chevron-double-up"></i> 全部折叠</button>
+</div>
+
+<!-- 内容区 -->
+<div id="viewContainer"></div>
+
+<!-- 新增/编辑模态框 -->
+<div class="modal fade" id="editModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="modalTitle">新增商品</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="eId">
+                <div class="row g-2">
+                    <div class="col-md-6">
+                        <label class="form-label small">商品名称 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="eName">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small">商品编号</label>
+                        <input type="text" class="form-control" id="eCode">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small">分类</label>
+                        <input type="text" class="form-control" id="eCategory" list="catList">
+                        <datalist id="catList"></datalist>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small">单位</label>
+                        <input type="text" class="form-control" id="eUnit">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small">规格</label>
+                        <input type="text" class="form-control" id="eStandard">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small">进价</label>
+                        <input type="number" step="0.01" class="form-control" id="eBuyPrice">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small">零售价</label>
+                        <input type="number" step="0.01" class="form-control" id="eRetailPrice">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small">售价1</label>
+                        <input type="number" step="0.01" class="form-control" id="eSalePrice1">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button class="btn btn-primary" onclick="saveProduct()"><i class="bi bi-check-lg me-1"></i>保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// ─── 数据 ───
+var allProducts = {{ rows | tojson }};
+var allCategories = {{ categories | tojson }};
+var currentView = 'group';
+var groupState = {};  // catName -> expanded(true/false)
+
+// ─── 初始化 ───
+document.addEventListener('DOMContentLoaded', function() {
+    // 填充分类下拉
+    var catFilter = document.getElementById('catFilter');
+    var catList = document.getElementById('catList');
+    allCategories.forEach(function(c) {
+        catFilter.innerHTML += '<option value="' + escHtml(c) + '">' + escHtml(c) + '</option>';
+        catList.innerHTML += '<option value="' + escHtml(c) + '">';
+    });
+    // 默认所有分类展开
+    allCategories.forEach(function(c) { groupState[c] = true; });
+    groupState['未分类'] = true;
+    renderView();
+});
+
+// ─── 过滤 ───
+function getFiltered() {
+    var kw = document.getElementById('searchInput').value.toLowerCase().trim();
+    var cat = document.getElementById('catFilter').value;
+    return allProducts.filter(function(p) {
+        var name = (p.pfullname || '').toLowerCase();
+        var code = (p.pusercode || '').toLowerCase();
+        var matchKw = !kw || name.indexOf(kw) >= 0 || code.indexOf(kw) >= 0;
+        var matchCat = !cat || (p.category || '') === cat;
+        return matchKw && matchCat;
+    });
+}
+
+function filterProducts() { renderView(); }
+
+// ─── 视图切换 ───
+function setView(v) {
+    currentView = v;
+    ['group','card','table'].forEach(function(n) {
+        document.getElementById('btnView' + n.charAt(0).toUpperCase() + n.slice(1)).classList.toggle('active', n === v);
+    });
+    // 折叠按钮只在分类视图有意义
+    var collapseArea = document.querySelector('.d-flex.align-items-center.gap-3');
+    if (collapseArea) {
+        collapseArea.querySelectorAll('button').forEach(function(b) {
+            b.style.display = (v === 'group') ? '' : 'none';
+        });
+    }
+    renderView();
+}
+
+function renderView() {
+    var filtered = getFiltered();
+    document.getElementById('totalCount').textContent = filtered.length;
+    document.getElementById('filterInfo').textContent = filtered.length < allProducts.length ? '(已过滤)' : '';
+    if (currentView === 'group') renderGroupView(filtered);
+    else if (currentView === 'card') renderCardView(filtered);
+    else renderTableView(filtered);
+}
+
+// ─── 视图1：分类折叠 ───
+function renderGroupView(products) {
+    // 按分类分组
+    var groups = {};
+    var order = [];
+    products.forEach(function(p) {
+        var cat = p.category || '未分类';
+        if (!groups[cat]) { groups[cat] = []; order.push(cat); }
+        groups[cat].push(p);
+    });
+
+    var html = '';
+    order.forEach(function(cat) {
+        var prods = groups[cat];
+        var expanded = groupState[cat] !== false;
+        html += '<div class="card mb-2">' +
+            '<div class="card-header py-2 px-3 d-flex align-items-center" style="cursor:pointer;background:#f8f9fa" onclick="toggleGroup(\'' + escJs(cat) + '\')">' +
+                '<i class="bi ' + (expanded ? 'bi-chevron-down' : 'bi-chevron-right') + ' me-2 text-primary" id="icon-' + escJs(cat) + '"></i>' +
+                '<strong class="text-primary">' + escHtml(cat) + '</strong>' +
+                '<span class="badge bg-secondary ms-2">' + prods.length + '</span>' +
+                '<span class="ms-auto text-muted small">' + prods.reduce(function(s,p){return s+(p.salePrice1||0)},0).toFixed(0) + '</span>' +
+            '</div>' +
+            '<div id="group-' + escJs(cat) + '" style="display:' + (expanded ? '' : 'none') + '">' +
+            '<table class="table table-hover table-sm mb-0">' +
+            '<thead class="table-light"><tr>' +
+            '<th>商品名称</th><th>编号</th><th>单位</th><th>规格</th>' +
+            '<th class="text-end">进价</th><th class="text-end">零售价</th><th class="text-end">售价1</th>' +
+            '<th style="width:80px">操作</th></tr></thead><tbody>';
+        prods.forEach(function(p) {
+            html += '<tr>' +
+                '<td><strong>' + escHtml(p.pfullname||'') + '</strong></td>' +
+                '<td><small class="text-muted">' + escHtml(p.pusercode||'') + '</small></td>' +
+                '<td>' + escHtml(p.Unit||'') + '</td>' +
+                '<td><small>' + escHtml(p.Standard||'') + '</small></td>' +
+                '<td class="text-end">' + fmtPrice(p.buyPrice) + '</td>' +
+                '<td class="text-end">' + fmtPrice(p.retailPrice) + '</td>' +
+                '<td class="text-end"><strong>' + fmtPrice(p.salePrice1) + '</strong></td>' +
+                '<td>' +
+                    '<button class="btn btn-xs btn-outline-primary me-1" onclick=\'showEditModal(' + JSON.stringify(p) + ')\'><i class="bi bi-pencil"></i></button>' +
+                    '<button class="btn btn-xs btn-outline-danger" onclick="deleteItem(' + p.ptypeid + ',\'' + escJs(p.pfullname||'') + '\')"><i class="bi bi-trash"></i></button>' +
+                '</td></tr>';
+        });
+        html += '</tbody></table></div></div>';
+    });
+
+    if (!html) html = '<div class="text-center text-muted py-5"><i class="bi bi-inbox fs-1 d-block mb-2"></i>暂无商品数据</div>';
+    document.getElementById('viewContainer').innerHTML = html;
+}
+
+function toggleGroup(cat) {
+    groupState[cat] = !groupState[cat];
+    var el = document.getElementById('group-' + cat);
+    var icon = document.getElementById('icon-' + cat);
+    if (el) el.style.display = groupState[cat] ? '' : 'none';
+    if (icon) {
+        icon.className = 'bi ' + (groupState[cat] ? 'bi-chevron-down' : 'bi-chevron-right') + ' me-2 text-primary';
+    }
+}
+
+function toggleAllGroups(expand) {
+    Object.keys(groupState).forEach(function(cat) { groupState[cat] = expand; });
+    renderView();
+}
+
+// ─── 视图2：卡片 ───
+function renderCardView(products) {
+    if (!products.length) {
+        document.getElementById('viewContainer').innerHTML = '<div class="text-center text-muted py-5"><i class="bi bi-inbox fs-1 d-block mb-2"></i>暂无商品数据</div>';
+        return;
+    }
+    var html = '<div class="row g-3">';
+    products.forEach(function(p) {
+        var cat = p.category || '未分类';
+        html += '<div class="col-md-4 col-lg-3">' +
+            '<div class="card h-100 shadow-sm">' +
+            '<div class="card-body">' +
+                '<div class="d-flex justify-content-between align-items-start mb-2">' +
+                    '<span class="badge bg-info">' + escHtml(cat) + '</span>' +
+                    '<small class="text-muted">' + escHtml(p.pusercode||'') + '</small>' +
+                '</div>' +
+                '<h6 class="card-title mb-1">' + escHtml(p.pfullname||'') + '</h6>' +
+                '<div class="d-flex justify-content-between align-items-center mt-2">' +
+                    '<small class="text-muted">' + escHtml(p.Unit||'') + (p.Standard ? ' · ' + escHtml(p.Standard) : '') + '</small>' +
+                    '<strong class="text-primary">¥' + fmtPrice(p.salePrice1) + '</strong>' +
+                '</div>' +
+            '</div>' +
+            '<div class="card-footer bg-transparent py-1 d-flex gap-1">' +
+                '<button class="btn btn-sm btn-outline-primary flex-fill" onclick=\'showEditModal(' + JSON.stringify(p) + ')\'><i class="bi bi-pencil"></i></button>' +
+                '<button class="btn btn-sm btn-outline-danger flex-fill" onclick="deleteItem(' + p.ptypeid + ',\'' + escJs(p.pfullname||'') + '\')"><i class="bi bi-trash"></i></button>' +
+            '</div></div></div>';
+    });
+    html += '</div>';
+    document.getElementById('viewContainer').innerHTML = html;
+}
+
+// ─── 视图3：表格 ───
+function renderTableView(products) {
+    if (!products.length) {
+        document.getElementById('viewContainer').innerHTML = '<div class="text-center text-muted py-5"><i class="bi bi-inbox fs-1 d-block mb-2"></i>暂无商品数据</div>';
+        return;
+    }
+    var html = '<div class="card"><div class="table-responsive"><table class="table table-hover table-sm mb-0">' +
+        '<thead><tr><th>商品名称</th><th>编号</th><th>分类</th><th>单位</th><th>规格</th>' +
+        '<th class="text-end">进价</th><th class="text-end">零售价</th><th class="text-end">售价1</th>' +
+        '<th style="width:80px">操作</th></tr></thead><tbody>';
+    products.forEach(function(p) {
+        html += '<tr>' +
+            '<td><strong>' + escHtml(p.pfullname||'') + '</strong></td>' +
+            '<td><small class="text-muted">' + escHtml(p.pusercode||'') + '</small></td>' +
+            '<td>' + (p.category ? '<span class="badge bg-info">' + escHtml(p.category) + '</span>' : '') + '</td>' +
+            '<td>' + escHtml(p.Unit||'') + '</td>' +
+            '<td><small>' + escHtml(p.Standard||'') + '</small></td>' +
+            '<td class="text-end">' + fmtPrice(p.buyPrice) + '</td>' +
+            '<td class="text-end">' + fmtPrice(p.retailPrice) + '</td>' +
+            '<td class="text-end"><strong>' + fmtPrice(p.salePrice1) + '</strong></td>' +
+            '<td>' +
+                '<button class="btn btn-xs btn-outline-primary me-1" onclick=\'showEditModal(' + JSON.stringify(p) + ')\'><i class="bi bi-pencil"></i></button>' +
+                '<button class="btn btn-xs btn-outline-danger" onclick="deleteItem(' + p.ptypeid + ',\'' + escJs(p.pfullname||'') + '\')"><i class="bi bi-trash"></i></button>' +
+            '</td></tr>';
+    });
+    html += '</tbody></table></div></div>';
+    document.getElementById('viewContainer').innerHTML = html;
+}
+
+// ─── 工具函数 ───
+function fmtPrice(v) {
+    var n = parseFloat(v) || 0;
+    return n > 0 ? '¥' + n.toFixed(2) : '<span class="text-muted">-</span>';
+}
+function escHtml(s) {
+    return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function escJs(s) {
+    return String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'\\"');
+}
+
+// ─── 新增/编辑 ───
+function showAddModal() {
+    document.getElementById('eId').value = '';
+    document.getElementById('eName').value = '';
+    document.getElementById('eCode').value = '';
+    document.getElementById('eCategory').value = '';
+    document.getElementById('eUnit').value = '';
+    document.getElementById('eStandard').value = '';
+    document.getElementById('eBuyPrice').value = '';
+    document.getElementById('eRetailPrice').value = '';
+    document.getElementById('eSalePrice1').value = '';
+    document.getElementById('modalTitle').textContent = '新增商品';
+    new bootstrap.Modal(document.getElementById('editModal')).show();
+}
+
+function showEditModal(p) {
+    document.getElementById('eId').value = p.ptypeid || '';
+    document.getElementById('eName').value = p.pfullname || '';
+    document.getElementById('eCode').value = p.pusercode || '';
+    document.getElementById('eCategory').value = p.category || '';
+    document.getElementById('eUnit').value = p.Unit || '';
+    document.getElementById('eStandard').value = p.Standard || '';
+    document.getElementById('eBuyPrice').value = p.buyPrice || '';
+    document.getElementById('eRetailPrice').value = p.retailPrice || '';
+    document.getElementById('eSalePrice1').value = p.salePrice1 || '';
+    document.getElementById('modalTitle').textContent = '编辑商品：' + (p.pfullname || '');
+    new bootstrap.Modal(document.getElementById('editModal')).show();
+}
+
+function saveProduct() {
+    var name = document.getElementById('eName').value.trim();
+    if (!name) { alert('请填写商品名称'); return; }
+    var data = {
+        id: document.getElementById('eId').value || null,
+        name: name,
+        code: document.getElementById('eCode').value.trim(),
+        category: document.getElementById('eCategory').value.trim(),
+        unit: document.getElementById('eUnit').value.trim(),
+        standard: document.getElementById('eStandard').value.trim(),
+        buy_price: parseFloat(document.getElementById('eBuyPrice').value) || 0,
+        retail_price: parseFloat(document.getElementById('eRetailPrice').value) || 0,
+        sale_price: parseFloat(document.getElementById('eSalePrice1').value) || 0
+    };
+    fetch('/api/products', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(data)
+    }).then(function(r){return r.json()}).then(function(result) {
+        if (result.success) {
+            bootstrap.Modal.getInstance(document.getElementById('editModal')).hide();
+            location.reload();
+        } else {
+            alert('保存失败: ' + (result.msg || ''));
+        }
+    });
+}
+
+function deleteItem(id, name) {
+    if (!confirm('确定删除商品"' + name + '"？')) return;
+    fetch('/api/products/' + id, {method: 'DELETE'})
+        .then(function(r){return r.json()})
+        .then(function(result) {
+            if (result.success) location.reload();
+            else alert('删除失败: ' + (result.msg || ''));
+        });
+}
+
+function syncProducts() {
+    if (!confirm('从销售数据同步商品？已有商品将跳过。')) return;
+    fetch('/api/products/sync', {method: 'POST'})
+        .then(function(r){return r.json()})
+        .then(function(data) {
+            alert('同步完成: ' + (data.msg || ''));
+            location.reload();
+        });
+}
+</script>
+{% endblock %}

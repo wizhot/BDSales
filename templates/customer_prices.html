@@ -1,0 +1,375 @@
+﻿% extends "base.html" %}
+{% block title %}客户价格 - 进销存管理{% endblock %}
+{% block content %}
+<style>
+.price-table .price-input { width: 100px; text-align: right; }
+.batch-area { max-height: 300px; overflow-y: auto; }
+.batch-row { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+.batch-row input { flex: 1; }
+.batch-row .b-price { max-width: 100px; text-align: right; }
+</style>
+
+<div class="d-flex align-items-center mb-3">
+    <h5 class="mb-0 me-auto"><i class="bi bi-tag me-2"></i>客户价格管理</h5>
+    <button class="btn btn-primary btn-sm" id="btnBatchAdd"><i class="bi bi-plus-lg me-1"></i>批量设定</button>
+</div>
+
+<div class="search-bar">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small mb-1">客户</label>
+            <select class="form-select form-select-sm" id="fCustomer">
+                <option value="">全部客户</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small mb-1">关键词</label>
+            <input type="text" class="form-control form-control-sm" id="fKeyword" placeholder="搜索商品/客户...">
+        </div>
+        <div class="col-md-2">
+            <button class="btn btn-primary btn-sm w-100" id="btnSearch"><i class="bi bi-search me-1"></i>查询</button>
+        </div>
+        <div class="col-md-2">
+            <button class="btn btn-outline-secondary btn-sm w-100" id="btnClear"><i class="bi bi-x-circle me-1"></i>清除</button>
+        </div>
+        <div class="col-md-2">
+            <button class="btn btn-outline-success btn-sm w-100" id="btnExport"><i class="bi bi-download me-1"></i>导出</button>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-sm table-bordered price-table">
+            <thead class="table-light">
+                <tr>
+                    <th style="width:40px">#</th>
+                    <th style="width:180px">客户名称</th>
+                    <th style="width:120px">商品编号</th>
+                    <th>商品名称</th>
+                    <th style="width:60px">单位</th>
+                    <th style="width:110px">单价</th>
+                    <th style="width:130px">更新时间</th>
+                    <th style="width:60px">操作</th>
+                </tr>
+            </thead>
+            <tbody id="priceBody">
+                <tr><td colspan="8" class="text-center text-muted py-4">加载中...</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="card-footer text-muted small" id="priceFooter">共 0 条记录</div>
+</div>
+
+<div class="modal fade" id="batchModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title"><i class="bi bi-tags me-1"></i>批量设定客户价格</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-2 mb-3">
+                    <div class="col-md-5">
+                        <label class="form-label small mb-1">选择客户 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control form-control-sm" id="batchCustomer" autocomplete="off" placeholder="输入客户名称" list="batchCustList">
+                        <datalist id="batchCustList"></datalist>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small mb-1">商品筛选</label>
+                        <input type="text" class="form-control form-control-sm" id="batchProdFilter" placeholder="搜索商品...">
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <button class="btn btn-sm btn-outline-primary w-100" id="btnLoadProds"><i class="bi bi-arrow-down-circle me-1"></i>加载商品</button>
+                    </div>
+                </div>
+                <div class="batch-area" id="batchArea">
+                    <div class="text-muted text-center py-4"><i class="bi bi-info-circle me-1"></i>请先选择客户，然后点击"加载商品"</div>
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">取消</button>
+                <button class="btn btn-primary btn-sm" id="btnBatchSave"><i class="bi bi-check-lg me-1"></i>保存全部</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="editModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title"><i class="bi bi-pencil me-1"></i>编辑价格</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editId">
+                <div class="mb-2">
+                    <label class="form-label small">客户名称</label>
+                    <input type="text" class="form-control form-control-sm" id="editCustomer" readonly>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">商品编号</label>
+                    <input type="text" class="form-control form-control-sm" id="editCode" readonly>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">商品名称</label>
+                    <input type="text" class="form-control form-control-sm" id="editName" readonly>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">单价 <span class="text-danger">*</span></label>
+                    <input type="number" class="form-control form-control-sm" id="editPrice" step="0.01" min="0">
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">取消</button>
+                <button class="btn btn-primary btn-sm" id="btnEditSave"><i class="bi bi-check-lg me-1"></i>保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    var allPrices = [];
+
+    loadCustomerOptions();
+    loadPrices();
+
+    function loadCustomerOptions() {
+        fetch('/api/customer_prices/customers')
+            .then(function(r){ return r.json(); })
+            .then(function(list) {
+                var sel = document.getElementById('fCustomer');
+                var h = '<option value="">全部客户</option>';
+                for (var i = 0; i < list.length; i++) {
+                    h += '<option value="' + _e(list[i]) + '">' + _e(list[i]) + '</option>';
+                }
+                sel.innerHTML = h;
+                var dl = document.getElementById('batchCustList');
+                var dh = '';
+                for (var i = 0; i < list.length; i++) dh += '<option value="' + _e(list[i]) + '">';
+                dl.innerHTML = dh;
+            })
+            .catch(function(){});
+        // Also load all customers from sales
+        fetch('/api/sales/customers?q=')
+            .then(function(r){ return r.json(); })
+            .then(function(data) {
+                var dl = document.getElementById('batchCustList');
+                var existing = dl.innerHTML;
+                var dh = '';
+                for (var i = 0; i < data.length; i++) dh += '<option value="' + _e(data[i].bfullname||'') + '">';
+                if (dh) dl.innerHTML = dh;
+            })
+            .catch(function(){});
+    }
+
+    function loadPrices() {
+        var customer = document.getElementById('fCustomer').value;
+        var keyword = document.getElementById('fKeyword').value.trim();
+        var url = '/api/customer_prices?';
+        if (customer) url += 'customer=' + encodeURIComponent(customer) + '&';
+        if (keyword) url += 'keyword=' + encodeURIComponent(keyword);
+        fetch(url)
+            .then(function(r){ return r.json(); })
+            .then(function(data) {
+                allPrices = data;
+                renderTable(data);
+            })
+            .catch(function(e){ alert('加载失败: ' + e.message); });
+    }
+
+    function renderTable(data) {
+        var tbody = document.getElementById('priceBody');
+        if (!data || !data.length) {
+            tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4"><i class="bi bi-inbox fs-4 d-block mb-2"></i>暂无价格数据</td></tr>';
+            document.getElementById('priceFooter').textContent = '共 0 条记录';
+            return;
+        }
+        var h = '';
+        for (var i = 0; i < data.length; i++) {
+            var r = data[i];
+            h += '<tr data-id="' + r.id + '">';
+            h += '<td class="text-center text-muted">' + (i+1) + '</td>';
+            h += '<td>' + _e(r.customer_name) + '</td>';
+            h += '<td>' + _e(r.product_code) + '</td>';
+            h += '<td>' + _e(r.product_name) + '</td>';
+            h += '<td class="text-center">' + _e(r.unit) + '</td>';
+            h += '<td class="text-end fw-bold text-primary">' + FA(r.price) + '</td>';
+            h += '<td class="text-muted small">' + _e(r.updated_at || '') + '</td>';
+            h += '<td class="text-center"><button class="btn btn-sm text-primary btn-edit" data-id="' + r.id + '"><i class="bi bi-pencil"></i></button>';
+            h += ' <button class="btn btn-sm text-danger btn-del" data-id="' + r.id + '"><i class="bi bi-trash"></i></button></td>';
+            h += '</tr>';
+        }
+        tbody.innerHTML = h;
+        document.getElementById('priceFooter').textContent = '共 ' + data.length + ' 条记录';
+    }
+
+    document.getElementById('btnSearch').addEventListener('click', loadPrices);
+    document.getElementById('btnClear').addEventListener('click', function() {
+        document.getElementById('fCustomer').value = '';
+        document.getElementById('fKeyword').value = '';
+        loadPrices();
+    });
+
+    document.getElementById('btnExport').addEventListener('click', function() {
+        if (!allPrices.length) { alert('暂无数据可导出'); return; }
+        fetch('/export', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ data: allPrices, filename: '客户价格表' })
+        }).then(function(r) {
+            if (r.ok) return r.blob();
+            throw new Error('导出失败');
+        }).then(function(blob) {
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url; a.download = '客户价格表.xlsx';
+            document.body.appendChild(a); a.click();
+            document.body.removeChild(a); URL.revokeObjectURL(url);
+        }).catch(function(e){ alert(e.message); });
+    });
+
+    document.getElementById('priceBody').addEventListener('click', function(e) {
+        var delBtn = e.target.closest('.btn-del');
+        if (delBtn) {
+            var id = delBtn.getAttribute('data-id');
+            if (!confirm('确定删除此价格记录？')) return;
+            fetch('/api/customer_prices/' + id, { method: 'DELETE' })
+                .then(function(r){ return r.json(); })
+                .then(function(res) {
+                    if (res.success) { loadPrices(); loadCustomerOptions(); }
+                    else alert('删除失败');
+                });
+            return;
+        }
+        var editBtn = e.target.closest('.btn-edit');
+        if (editBtn) {
+            var id = parseInt(editBtn.getAttribute('data-id'));
+            var row = allPrices.find(function(r){ return r.id === id; });
+            if (!row) return;
+            document.getElementById('editId').value = row.id;
+            document.getElementById('editCustomer').value = row.customer_name;
+            document.getElementById('editCode').value = row.product_code;
+            document.getElementById('editName').value = row.product_name;
+            document.getElementById('editPrice').value = row.price > 0 ? row.price.toFixed(2) : '';
+            new bootstrap.Modal(document.getElementById('editModal')).show();
+        }
+    });
+
+    document.getElementById('btnEditSave').addEventListener('click', function() {
+        var id = document.getElementById('editId').value;
+        var row = allPrices.find(function(r){ return r.id === parseInt(id); });
+        if (!row) return;
+        var price = parseFloat(document.getElementById('editPrice').value) || 0;
+        if (price <= 0) { alert('请输入有效单价'); return; }
+        fetch('/api/customer_prices', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                customer_name: row.customer_name,
+                product_code: row.product_code,
+                product_name: row.product_name,
+                unit: row.unit,
+                price: price
+            })
+        }).then(function(r){ return r.json(); })
+        .then(function(res) {
+            if (res.success) {
+                bootstrap.Modal.getInstance(document.getElementById('editModal')).hide();
+                loadPrices();
+            } else alert('保存失败: ' + (res.msg||''));
+        });
+    });
+
+    // Batch
+    document.getElementById('btnBatchAdd').addEventListener('click', function() {
+        document.getElementById('batchCustomer').value = '';
+        document.getElementById('batchProdFilter').value = '';
+        document.getElementById('batchArea').innerHTML = '<div class="text-muted text-center py-4"><i class="bi bi-info-circle me-1"></i>请先选择客户，然后点击"加载商品"</div>';
+        new bootstrap.Modal(document.getElementById('batchModal')).show();
+    });
+
+    var _batchProducts = [];
+    document.getElementById('btnLoadProds').addEventListener('click', function() {
+        var customer = document.getElementById('batchCustomer').value.trim();
+        if (!customer) { alert('请先选择客户'); return; }
+        fetch('/api/products?q=')
+            .then(function(r){ return r.json(); })
+            .then(function(data) {
+                _batchProducts = data.rows || data || [];
+                renderBatchProducts('');
+            })
+            .catch(function(e){ alert('加载商品失败: ' + e.message); });
+    });
+
+    document.getElementById('batchProdFilter').addEventListener('input', function() {
+        renderBatchProducts(this.value);
+    });
+
+    function renderBatchProducts(kw) {
+        kw = (kw||'').toLowerCase().trim();
+        var el = document.getElementById('batchArea');
+        var filtered = [];
+        for (var i = 0; i < _batchProducts.length; i++) {
+            var p = _batchProducts[i];
+            var n = (p.pfullname||'').toLowerCase();
+            var c = (p.pusercode||'').toLowerCase();
+            if (kw && n.indexOf(kw) === -1 && c.indexOf(kw) === -1) continue;
+            filtered.push(p);
+        }
+        if (!filtered.length) { el.innerHTML = '<div class="text-muted text-center py-4">无匹配商品</div>'; return; }
+        var h = '<div class="small text-muted mb-2">共 ' + filtered.length + ' 个商品，设置需要的单价后保存</div>';
+        for (var i = 0; i < filtered.length; i++) {
+            var p = filtered[i];
+            h += '<div class="batch-row" data-code="' + _e(p.pusercode||'') + '" data-name="' + _e(p.pfullname||'') + '" data-unit="' + _e(p.Unit||'') + '">';
+            h += '<input type="text" class="form-control form-control-sm" value="' + _e(p.pusercode||'') + '" readonly style="max-width:90px" title="编号">';
+            h += '<input type="text" class="form-control form-control-sm" value="' + _e(p.pfullname||'') + '" readonly title="名称">';
+            h += '<input type="text" class="form-control form-control-sm text-center" value="' + _e(p.Unit||'') + '" readonly style="max-width:50px" title="单位">';
+            h += '<input type="number" class="form-control form-control-sm b-price" step="0.01" min="0" placeholder="单价" data-code="' + _e(p.pusercode||'') + '">';
+            h += '</div>';
+        }
+        el.innerHTML = h;
+    }
+
+    document.getElementById('btnBatchSave').addEventListener('click', function() {
+        var customer = document.getElementById('batchCustomer').value.trim();
+        if (!customer) { alert('请选择客户'); return; }
+        var rows = document.querySelectorAll('#batchArea .batch-row');
+        var items = [];
+        for (var i = 0; i < rows.length; i++) {
+            var row = rows[i];
+            var price = parseFloat(row.querySelector('.b-price').value) || 0;
+            if (price <= 0) continue;
+            items.push({
+                customer_name: customer,
+                product_code: row.getAttribute('data-code'),
+                product_name: row.getAttribute('data-name'),
+                unit: row.getAttribute('data-unit'),
+                price: price
+            });
+        }
+        if (!items.length) { alert('请至少设置一个商品的价格'); return; }
+        if (!confirm('确定保存 ' + items.length + ' 条价格？')) return;
+        fetch('/api/customer_prices/batch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ items: items })
+        }).then(function(r){ return r.json(); })
+        .then(function(res) {
+            if (res.success) {
+                bootstrap.Modal.getInstance(document.getElementById('batchModal')).hide();
+                loadPrices(); loadCustomerOptions();
+                alert(res.msg);
+            } else alert('保存失败: ' + (res.msg||''));
+        });
+    });
+
+    function _e(s) { return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function FA(v) { v=parseFloat(v)||0; return v===Math.floor(v)?v.toString():v.toFixed(2); }
+})();
+</script>
+{% endblock %}

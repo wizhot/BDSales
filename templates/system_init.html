@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}系统初始化 - 进销存管理{% endblock %}
+{% block content %}
+<h5 class="mb-3"><i class="bi bi-arrow-counterclockwise me-2"></i>系统初始化</h5>
+
+<div class="row g-4">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-trash3 me-1"></i>选择要清空的数据表</div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead>
+                            <tr>
+                                <th style="width:40px"><input type="checkbox" id="checkAll" onclick="toggleAll(this)"></th>
+                                <th>表名</th>
+                                <th>说明</th>
+                                <th>当前记录数</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tableList">
+                            <tr><td colspan="4" class="text-center text-muted">加载中...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="form-check mt-3 mb-3">
+                    <input class="form-check-input" type="checkbox" id="confirmInit">
+                    <label class="form-check-label text-danger" for="confirmInit">
+                        <strong>我已了解：清空操作不可撤销，数据将永久丢失</strong>
+                    </label>
+                </div>
+
+                <button class="btn btn-danger" onclick="doInit()" id="btnInit" disabled>
+                    <i class="bi bi-trash3 me-1"></i> 执行清空
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card border-danger">
+            <div class="card-header text-danger"><i class="bi bi-exclamation-triangle me-1"></i>危险操作</div>
+            <div class="card-body">
+                <ul class="small mb-0">
+                    <li>清空操作<strong>不可撤销</strong></li>
+                    <li>建议先在"数据备份"页面下载备份</li>
+                    <li>商品和客户数据清空后需重新导入</li>
+                    <li>打印模板和公司信息不受影响</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+var tableInfo = [
+    {name: 'Ptype', desc: '商品信息'},
+    {name: 'Btype', desc: '客户/供应商'},
+    {name: 'Unit', desc: '计量单位'},
+    {name: 'sales_orders', desc: '销售订单（头部）'},
+    {name: 'sales_items', desc: '销售明细（行项）'},
+    {name: 'import_logs', desc: '导入日志'}
+];
+
+document.getElementById('confirmInit').addEventListener('change', function() {
+    document.getElementById('btnInit').disabled = !this.checked;
+});
+
+document.addEventListener('DOMContentLoaded', loadCounts);
+
+function loadCounts() {
+    fetch('/api/system/dbinfo').then(function(r){return r.json()}).then(function(d) {
+        var tbody = document.getElementById('tableList');
+        var html = '';
+        for (var i = 0; i < tableInfo.length; i++) {
+            var t = tableInfo[i];
+            var cnt = d.table_counts ? d.table_counts[t.name] : '?';
+            html += '<tr>' +
+                '<td><input type="checkbox" class="tbl-check" value="' + t.name + '"></td>' +
+                '<td><code>' + t.name + '</code></td>' +
+                '<td>' + t.desc + '</td>' +
+                '<td>' + cnt + '</td></tr>';
+        }
+        tbody.innerHTML = html;
+    });
+}
+
+function toggleAll(chk) {
+    document.querySelectorAll('.tbl-check').forEach(function(c) { c.checked = chk.checked; });
+}
+
+function doInit() {
+    var checked = [];
+    document.querySelectorAll('.tbl-check:checked').forEach(function(c) { checked.push(c.value); });
+    if (!checked.length) { alert('请至少选择一个表'); return; }
+    if (!confirm('确定要清空选中的 ' + checked.length + ' 个表？此操作不可撤销！')) return;
+
+    fetch('/api/system/init', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({tables: checked})
+    }).then(function(r){return r.json()}).then(function(result) {
+        if (result.success) {
+            alert(result.msg);
+            loadCounts();
+        } else {
+            alert('操作失败: ' + (result.msg || ''));
+        }
+    });
+}
+</script>
+{% endblock %}

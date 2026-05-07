@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}数据备份 - 进销存管理{% endblock %}
+{% block content %}
+<h5 class="mb-3"><i class="bi bi-cloud-download me-2"></i>数据备份</h5>
+
+<div class="row g-4">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-database me-1"></i>数据库信息</div>
+            <div class="card-body">
+                <table class="table table-sm mb-0">
+                    <tr><td style="width:140px" class="text-muted">数据库文件</td><td><code>sales.db</code></td></tr>
+                    <tr><td class="text-muted">文件路径</td><td><code id="dbPath">加载中...</code></td></tr>
+                    <tr><td class="text-muted">文件大小</td><td id="dbSize">加载中...</td></tr>
+                    <tr><td class="text-muted">商品数量</td><td id="cntProduct">-</td></tr>
+                    <tr><td class="text-muted">客户数量</td><td id="cntCustomer">-</td></tr>
+                    <tr><td class="text-muted">销售单数</td><td id="cntOrder">-</td></tr>
+                    <tr><td class="text-muted">明细行数</td><td id="cntItem">-</td></tr>
+                    <tr><td class="text-muted">最近备份</td><td id="lastBackup">-</td></tr>
+                </table>
+            </div>
+        </div>
+
+        <div class="card mt-3">
+            <div class="card-header"><i class="bi bi-download me-1"></i>下载数据库备份</div>
+            <div class="card-body">
+                <p class="text-muted small">点击下方按钮下载完整数据库文件，包含所有商品、客户、订单、模板等数据。</p>
+                <button class="btn btn-primary btn-lg" onclick="downloadBackup()">
+                    <i class="bi bi-cloud-download me-1"></i> 下载 sales.db 备份
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-info-circle me-1"></i>备份说明</div>
+            <div class="card-body">
+                <ul class="small mb-0">
+                    <li>备份文件为 SQLite 数据库原始文件</li>
+                    <li>可直接用于恢复，无需格式转换</li>
+                    <li>建议定期备份，尤其是大批量操作前</li>
+                    <li>恢复时会上传此文件替换当前数据库</li>
+                    <li>备份时系统会自动创建 .bak 安全副本</li>
+                </ul>
+            </div>
+        </div>
+        <div class="card mt-3 border-warning">
+            <div class="card-header text-warning"><i class="bi bi-exclamation-triangle me-1"></i>注意</div>
+            <div class="card-body">
+                <p class="small mb-0">下载的备份文件包含<strong>所有业务数据</strong>，请妥善保管，避免数据泄露。</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', loadInfo);
+
+function loadInfo() {
+    fetch('/api/system/dbinfo').then(function(r){return r.json()}).then(function(d) {
+        document.getElementById('dbPath').textContent = d.path || '-';
+        document.getElementById('dbSize').textContent = d.size || '-';
+        document.getElementById('cntProduct').textContent = d.products || '0';
+        document.getElementById('cntCustomer').textContent = d.customers || '0';
+        document.getElementById('cntOrder').textContent = d.orders || '0';
+        document.getElementById('cntItem').textContent = d.items || '0';
+        document.getElementById('lastBackup').textContent = d.last_backup || '从未备份';
+    });
+}
+
+function downloadBackup() {
+    window.location.href = '/api/system/backup/sales';
+}
+</script>
+{% endblock %}
